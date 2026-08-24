@@ -17,7 +17,7 @@ func registerShadow(h *interp.Host) {
 			if len(a) > 0 {
 				main = a[0]
 			}
-			h.Go(h.Apply(canary, []interp.Value{payload, h.Fn("shadow_recv", func(s []interp.Value) interp.Thunk {
+			h.Enqueue(h.Apply(canary, []interp.Value{payload, h.Fn("shadow_recv", func(s []interp.Value) interp.Thunk {
 				sr := interp.Value(interp.Null{})
 				if len(s) > 0 {
 					sr = s[0]

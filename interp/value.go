@@ -137,8 +137,7 @@ func (e *Env) Assign(name string, v Value) bool {
 			return true
 		}
 	}
-	e.vars[name] = v
-	return true
+	return false
 }
 
 func eq(a, b Value) bool {

@@ -92,14 +92,6 @@ func (h *Host) Dequeue() Thunk {
 	return t
 }
 
-func (h *Host) Go(t Thunk) {
-	go func() {
-		for t != nil && !h.VM.halted {
-			t = t()
-		}
-	}()
-}
-
 func SplitK(args []Value) (vals []Value, k Value, ok bool) {
 	if len(args) < 1 {
 		return nil, nil, false

@@ -19,18 +19,16 @@ type VM struct {
 	err       error
 	handlers  []map[string]Value
 	failStack []Thunk
-	resources []Value
 	states    map[string]*Object
 	current   string
 	restart   Value
 	plugins   []func(*Host)
-	mu        chan struct{}
 	defers    []func()
 	ready     []Thunk
 }
 
 func New() *VM {
-	return &VM{Out: os.Stdout, states: map[string]*Object{}, mu: make(chan struct{}, 1)}
+	return &VM{Out: os.Stdout, states: map[string]*Object{}}
 }
 
 // Plugin registers a Go FFI library. It runs after the core prelude.
@@ -104,17 +102,10 @@ func (vm *VM) evalStmts(stmts []ast.Stmt, env *Env) Thunk {
 		if err != nil {
 			return vm.fail(err)
 		}
-		env.Assign(n.Name, v)
-		return func() Thunk { return vm.evalStmts(rest, env) }
-	case *ast.IfStmt:
-		c, err := vm.evalPure(n.Cond, env)
-		if err != nil {
+		if err := vm.assignPlace(n.Place, v, env); err != nil {
 			return vm.fail(err)
 		}
-		if c.Truthy() {
-			return func() Thunk { return vm.evalStmts(n.Then, env) }
-		}
-		return func() Thunk { return vm.evalStmts(n.Else, env) }
+		return func() Thunk { return vm.evalStmts(rest, env) }
 	case *ast.BlockStmt:
 		return func() Thunk { return vm.evalStmts(append(n.Body, rest...), env) }
 	case *ast.ExprStmt:
@@ -131,6 +122,59 @@ func (vm *VM) evalStmts(stmts []ast.Stmt, env *Env) Thunk {
 	}
 }
 
+func (vm *VM) assignPlace(place ast.Expr, v Value, env *Env) error {
+	switch p := place.(type) {
+	case *ast.Ident:
+		if !env.Assign(p.Name, v) {
+			return fmt.Errorf("undefined: %s", p.Name)
+		}
+		return nil
+	case *ast.MemberExpr:
+		x, err := vm.evalPure(p.X, env)
+		if err != nil {
+			return err
+		}
+		o, ok := x.(*Object)
+		if !ok {
+			return fmt.Errorf("member assign on non-object")
+		}
+		if o.Fields == nil {
+			o.Fields = map[string]Value{}
+		}
+		o.Fields[p.Name] = v
+		return nil
+	case *ast.IndexExpr:
+		x, err := vm.evalPure(p.X, env)
+		if err != nil {
+			return err
+		}
+		arr, ok := x.(*Array)
+		if !ok {
+			return fmt.Errorf("index assign on non-array")
+		}
+		iv, err := vm.evalPure(p.Index, env)
+		if err != nil {
+			return err
+		}
+		n, err := num(iv)
+		if err != nil {
+			return err
+		}
+		i := int(n)
+		if i < 0 || i > len(arr.Elems) {
+			return fmt.Errorf("index out of range")
+		}
+		if i == len(arr.Elems) {
+			arr.Elems = append(arr.Elems, v)
+			return nil
+		}
+		arr.Elems[i] = v
+		return nil
+	default:
+		return fmt.Errorf("invalid assignment target")
+	}
+}
+
 func (vm *VM) applyCall(call *ast.CallExpr, env *Env) Thunk {
 	fn, err := vm.evalPure(call.Callee, env)
 	if err != nil {
@@ -144,11 +188,6 @@ func (vm *VM) applyCall(call *ast.CallExpr, env *Env) Thunk {
 		}
 		args[i] = v
 	}
-	if len(args) == 0 {
-		if k, ok := env.Get("k_ack"); ok {
-			args = append(args, k)
-		}
-	}
 	return vm.apply(fn, args)
 }
 
@@ -161,9 +200,6 @@ func (vm *VM) apply(fn Value, args []Value) Thunk {
 		child := NewEnv(f.Env)
 		for i, p := range f.Params {
 			child.Set(p, args[i])
-		}
-		if len(args) > 0 {
-			child.Set("__return", args[len(args)-1])
 		}
 		return func() Thunk { return vm.evalStmts(f.Body, child) }
 	case *Builtin:
@@ -262,6 +298,18 @@ func (vm *VM) evalPure(e ast.Expr, env *Env) (Value, error) {
 		l, err := vm.evalPure(n.Left, env)
 		if err != nil {
 			return nil, err
+		}
+		if n.Op == "&&" {
+			if !l.Truthy() {
+				return l, nil
+			}
+			return vm.evalPure(n.Right, env)
+		}
+		if n.Op == "||" {
+			if l.Truthy() {
+				return l, nil
+			}
+			return vm.evalPure(n.Right, env)
 		}
 		r, err := vm.evalPure(n.Right, env)
 		if err != nil {
@@ -455,13 +503,22 @@ func prelude(vm *VM) *Env {
 		return nil
 	}})
 
-	// callcc(f, k) invokes f(k). f's only argument is the current continuation.
+	// callcc(f, k) applies f(jump) where jump is a multi-shot aborting
+	// continuation: jump(v) delivers v to k and discards any extra
+	// continuation the desugarer attached (Scheme call/cc abort).
 	env.Set("callcc", &Builtin{Name: "callcc", Fn: func(args []Value) Thunk {
 		if err := needK(args, 1, "callcc"); err != nil {
 			return vm.fail(err)
 		}
 		f, k := args[0], args[1]
-		return vm.apply(f, []Value{k})
+		jump := &Builtin{Name: "continuation", Fn: func(a []Value) Thunk {
+			var v Value = Null{}
+			if len(a) > 0 {
+				v = a[0]
+			}
+			return kcall(k, v, vm)
+		}}
+		return vm.apply(f, []Value{jump})
 	}})
 
 	env.Set("if", &Builtin{Name: "if", Fn: func(args []Value) Thunk {

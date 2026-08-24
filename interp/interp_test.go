@@ -74,6 +74,20 @@ func TestCallcc(t *testing.T) {
 	}
 }
 
+func TestCallccAbort(t *testing.T) {
+	got := runFile(t, "10_callcc.cont")
+	if strings.TrimSpace(got) != "99" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCallccMultiShot(t *testing.T) {
+	got := runFile(t, "53_callcc_multishot.cont")
+	if strings.TrimSpace(got) != "3" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestDivideElse(t *testing.T) {
 	got := runFile(t, "31_divide.cont")
 	if !strings.Contains(got, "Failed:") {
@@ -276,6 +290,75 @@ down(5000, function(r) {
 `
 	got := run(t, src)
 	if strings.TrimSpace(got) != "0" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestShortCircuitAnd(t *testing.T) {
+	got := run(t, `
+if(false && missing, function() { print("t", halt); }, function() { print("f", halt); });
+`)
+	if strings.TrimSpace(got) != "f" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestShortCircuitOr(t *testing.T) {
+	got := run(t, `
+if(true || missing, function() { print("t", halt); }, function() { print("f", halt); });
+`)
+	if strings.TrimSpace(got) != "t" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestAssignUndefined(t *testing.T) {
+	prog, err := parser.Parse(`nope = 1; print(nope, halt);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog = desugar.Program(prog)
+	vm := interp.New()
+	lib.Install(vm)
+	if err := vm.Run(prog); err == nil {
+		t.Fatal("expected undefined assign error")
+	}
+}
+
+func TestFieldAssign(t *testing.T) {
+	got := run(t, `
+var o = { a: 1 };
+o.a = 2;
+print(o.a, halt);
+`)
+	if strings.TrimSpace(got) != "2" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestIndexAssign(t *testing.T) {
+	got := run(t, `
+var xs = [1, 2];
+xs[0] = 9;
+xs[2] = 3;
+print(xs[0], xs[2], halt);
+`)
+	if strings.TrimSpace(got) != "9 3" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestIfSpliceNamed(t *testing.T) {
+	got := run(t, `
+var seen = 0;
+function yes(k) {
+    seen = 1;
+    k();
+}
+if(true, yes, function() {});
+print(seen, halt);
+`)
+	if strings.TrimSpace(got) != "1" {
 		t.Fatalf("got %q", got)
 	}
 }

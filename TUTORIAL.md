@@ -118,7 +118,7 @@ callcc(early, function(v) {
 });
 ```
 
-`k` is the current continuation. Calling it skips whatever would have been “after return.”
+`jump` (here `k`) is a **multi-shot abort**: `k(99)` delivers 99 to the consumer and does not run code after the invoke. You may stash `k` and call it again (`examples/53_callcc_multishot.cont`).
 
 ## Loops as libraries
 
@@ -202,5 +202,5 @@ Do this instead: `var x <- add(1, 2);` and `if(x, function(){…}, function(){�
 
 ## Next
 
-- Numbered files `examples/01_hello.cont` … `examples/52_borrow.cont`
+- Numbered files `examples/01_hello.cont` … `examples/53_callcc_multishot.cont`
 - Full grammar and FFI rules in `SPEC.md`

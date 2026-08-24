@@ -92,6 +92,10 @@ func (p *Parser) stmt() (ast.Stmt, error) {
 			if err := p.next(); err != nil {
 				return nil, err
 			}
+			x, err := p.postfixOn(&ast.Ident{At: ident.Pos, Name: ident.Lit})
+			if err != nil {
+				return nil, err
+			}
 			if p.tok.Kind == lexer.ASSIGN {
 				if err := p.next(); err != nil {
 					return nil, err
@@ -103,11 +107,7 @@ func (p *Parser) stmt() (ast.Stmt, error) {
 				if err := p.semi(); err != nil {
 					return nil, err
 				}
-				return &ast.AssignStmt{At: ident.Pos, Name: ident.Lit, Value: v}, nil
-			}
-			x, err := p.postfixOn(&ast.Ident{At: ident.Pos, Name: ident.Lit})
-			if err != nil {
-				return nil, err
+				return &ast.AssignStmt{At: ident.Pos, Place: x, Value: v}, nil
 			}
 			x, err = p.pipeOn(x)
 			if err != nil {
@@ -127,25 +127,6 @@ func (p *Parser) stmt() (ast.Stmt, error) {
 		}
 		return &ast.ExprStmt{At: e.Pos(), X: e}, nil
 	}
-}
-
-func (p *Parser) fnDecl() (ast.Stmt, error) {
-	pos := p.tok.Pos
-	if err := p.next(); err != nil {
-		return nil, err
-	}
-	if p.tok.Kind != lexer.IDENT {
-		return nil, fmt.Errorf("pos %d: expected function name", p.tok.Pos)
-	}
-	name := p.tok.Lit
-	if err := p.next(); err != nil {
-		return nil, err
-	}
-	params, body, err := p.fnRest()
-	if err != nil {
-		return nil, err
-	}
-	return &ast.FnDecl{At: pos, Name: name, Params: params, Body: body}, nil
 }
 
 func (p *Parser) fnRest() ([]string, []ast.Stmt, error) {

@@ -17,7 +17,7 @@ program     := stmt*
 stmt        := fndecl | varstmt | assign | block | exprstmt
 fndecl      := "function" ident "(" idents ")" block
 varstmt     := "var" (ident | "(" idents ")") ("=" | "<-") expr [ "else" "(" ident ")" stmt ]
-assign      := ident "=" expr
+assign      := (ident | member | index) "=" expr
 block       := "{" stmt* "}"
 exprstmt    := expr
 expr        := pipe | or | and | eq | rel | add | mul | unary | postfix | primary
@@ -79,7 +79,13 @@ The piped value is the **first** argument of each stage; extra arguments follow;
 
 Truthiness: `null` and `false` and `0` and `""` are false; everything else is true (including empty list/dict).
 
-Member `obj.field` and index `arr[i]` are pure (not calls). Missing index → `null`.
+Member `obj.field` and index `arr[i]` are pure (not calls). Missing index **read** → `null`.  
+`obj.field = v` mutates the dict. `arr[i] = v` mutates in place (`i == len` appends; `i` out of range is an error).  
+`name = v` updates an existing binding; assigning an **undefined** name is an error (`var` introduces bindings).
+
+`&&` / `||` in value position **short-circuit** (right side is not evaluated if not needed). The prelude builtins `and` / `or` still see already-evaluated arguments.
+
+**`if` tails.** Statements after `if(cond, then, else)` are spliced into both arms. A function-literal arm has `<rest>` appended to its body. A non-literal arm `thenFn` is wrapped as `function() { thenFn(function(){ <rest> }); }` (`thenFn` must invoke that 0-arg continuation).
 
 ## 4. Evaluation
 
@@ -107,7 +113,7 @@ Always present, no plugin required:
 **`if(cond, thenFn, elseFn)`**  
 `thenFn` and `elseFn` are **zero-argument** closures. The selected one is applied with `[]`. If `if` appears as a non-tail statement, the desugarer copies `<rest>` into **both** function bodies.
 
-**`callcc(f, k)`** applies `f` to `k` (one argument: the current continuation).
+**`callcc(f, k)`** applies `f(jump)` where `jump` is a **multi-shot aborting continuation**. `jump(v)` delivers `v` to `k` and discards any extra continuation (code after `jump(...)` does not run). `jump` may be stored and invoked again.
 
 **`print(…, k)`** writes args joined by space, then `k(null)`.
 
@@ -174,7 +180,7 @@ Cooperative. `spawn` enqueues a fiber; `join` parks until `done`; `yield` switch
 `register_state`, `transition_to`, `emit`.  
 `borrow(owned, k)` — `k(ref, restore)`.  
 `with_lease(id, ttl, hb, k)`.  
-`shadow(canary, primary, payload, k)`.  
+`shadow(canary, primary, payload, k)` — canary is `Enqueue`d on the cooperative queue (not a Go goroutine). `halt` still drops remaining fibers.  
 `gc_safepoint(k)`.
 
 ### 7.5 Media

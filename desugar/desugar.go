@@ -48,13 +48,9 @@ func block(stmts []ast.Stmt, after []ast.Stmt) []ast.Stmt {
 		}
 		return lowerBind(n, block(rest, after))
 	case *ast.AssignStmt:
+		n.Place = lowerPure(n.Place)
 		n.Value = lowerPure(n.Value)
 		return append([]ast.Stmt{n}, block(rest, after)...)
-	case *ast.IfStmt:
-		tail := block(rest, after)
-		thenB := block(n.Then, clone(tail))
-		elseB := block(n.Else, clone(tail))
-		return []ast.Stmt{&ast.IfStmt{At: n.At, Cond: lowerPure(n.Cond), Then: thenB, Else: elseB}}
 	case *ast.ExprStmt:
 		if c, ok := n.X.(*ast.CallExpr); ok {
 			if id, ok := c.Callee.(*ast.Ident); ok && id.Name == "if" && (len(rest) > 0 || len(after) > 0) {
@@ -80,14 +76,20 @@ func spliceRest(c *ast.CallExpr, tail []ast.Stmt) {
 	if len(c.Args) < 2 {
 		return
 	}
-	if t, ok := c.Args[1].(*ast.FnExpr); ok {
-		t.Body = block(t.Body, clone(tail))
-	}
+	c.Args[1] = wrapIfArm(c.Args[1], tail)
 	if len(c.Args) >= 3 {
-		if e, ok := c.Args[2].(*ast.FnExpr); ok {
-			e.Body = block(e.Body, clone(tail))
-		}
+		c.Args[2] = wrapIfArm(c.Args[2], tail)
 	}
+}
+
+func wrapIfArm(e ast.Expr, tail []ast.Stmt) ast.Expr {
+	if t, ok := e.(*ast.FnExpr); ok {
+		t.Body = block(t.Body, clone(tail))
+		return t
+	}
+	cont := fn(e.Pos(), nil, block(nil, clone(tail)))
+	call := &ast.CallExpr{At: e.Pos(), Callee: e, Args: []ast.Expr{cont}}
+	return fn(e.Pos(), nil, []ast.Stmt{stmtCall(call)})
 }
 
 func clone(s []ast.Stmt) []ast.Stmt {
@@ -233,37 +235,6 @@ func opBuiltin(op string) string {
 		return "or"
 	default:
 		return "id"
-	}
-}
-
-func isPure(e ast.Expr) bool {
-	switch n := e.(type) {
-	case *ast.Ident, *ast.NumberLit, *ast.StringLit, *ast.BoolLit, *ast.NullLit, *ast.FnExpr:
-		return true
-	case *ast.ArrayLit:
-		for _, el := range n.Elems {
-			if !isPure(el) {
-				return false
-			}
-		}
-		return true
-	case *ast.ObjectLit:
-		for _, v := range n.Values {
-			if !isPure(v) {
-				return false
-			}
-		}
-		return true
-	case *ast.BinaryExpr:
-		return isPure(n.Left) && isPure(n.Right)
-	case *ast.UnaryExpr:
-		return isPure(n.X)
-	case *ast.IndexExpr:
-		return isPure(n.X) && isPure(n.Index)
-	case *ast.MemberExpr:
-		return isPure(n.X)
-	default:
-		return false
 	}
 }
 

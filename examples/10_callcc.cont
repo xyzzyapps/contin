@@ -1,5 +1,6 @@
-function early(k) {
-    k(99);
+function early(escape) {
+    escape(99);
+    print("unreachable", halt);
 }
 callcc(early, function(v) {
     print(v, halt);

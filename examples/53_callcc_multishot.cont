@@ -1,0 +1,16 @@
+// Multi-shot call/cc: stash the continuation and invoke it again.
+// jump(v) aborts the current continuation and re-enters the callcc consumer.
+var jump = null;
+var n = 0;
+
+callcc(function(k) {
+    jump = k;
+    k(0);
+}, function(v) {
+    n = v;
+    if(n >= 3, function() {
+        print(n, halt);
+    }, function() {
+        jump(n + 1);
+    });
+});
