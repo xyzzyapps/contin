@@ -1,0 +1,40 @@
+// 4-queens: place n queens so none share a column or diagonal.
+// choice / fail walk the search tree; fail() restores the next candidate.
+
+function attacks(queens, i, row, col, k) {
+    var L <- len(queens);
+    if(i >= L, function() {
+        k(false);
+    }, function() {
+        var qc = queens[i];
+        var drow = row - i;
+        var dcol = qc - col;
+        if(dcol < 0, function() {
+            dcol = 0 - dcol;
+        }, function() {});
+        if(qc == col || drow == dcol, function() {
+            k(true);
+        }, function() {
+            attacks(queens, i + 1, row, col, k);
+        });
+    });
+}
+
+function place(row, n, queens, k) {
+    if(row == n, function() {
+        k(queens);
+    }, function() {
+        var col <- choice([0, 1, 2, 3]);
+        var hit <- attacks(queens, 0, row, col);
+        if(hit, function() {
+            fail();
+        }, function() {
+            var next <- push(queens, col);
+            place(row + 1, n, next, k);
+        });
+    });
+}
+
+place(0, 4, [], function(sol) {
+    print(sol, halt);
+});

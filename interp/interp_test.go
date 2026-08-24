@@ -31,7 +31,7 @@ func run(t *testing.T, src string) string {
 }
 
 func TestPythagorasExplicit(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "examples", "pythagoras.cont"))
+	src, err := os.ReadFile(filepath.Join("..", "examples", "29_pythagoras.cont"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestPythagorasExplicit(t *testing.T) {
 }
 
 func TestBind(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "examples", "bind.cont"))
+	src, err := os.ReadFile(filepath.Join("..", "examples", "45_bind.cont"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestBind(t *testing.T) {
 }
 
 func TestFact(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "examples", "fact.cont"))
+	src, err := os.ReadFile(filepath.Join("..", "examples", "30_fact.cont"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestFact(t *testing.T) {
 }
 
 func TestCallcc(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "examples", "callcc.cont"))
+	src, err := os.ReadFile(filepath.Join("..", "examples", "46_callcc.cont"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,63 +75,63 @@ func TestCallcc(t *testing.T) {
 }
 
 func TestDivideElse(t *testing.T) {
-	got := runFile(t, "divide.cont")
+	got := runFile(t, "31_divide.cont")
 	if !strings.Contains(got, "Failed:") {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestEffects(t *testing.T) {
-	got := runFile(t, "effects.cont")
+	got := runFile(t, "51_effects.cont")
 	if strings.TrimSpace(got) != "Ada [1, 2, 3]" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestChoice(t *testing.T) {
-	got := runFile(t, "choice.cont")
+	got := runFile(t, "11_choice.cont")
 	if strings.TrimSpace(got) != "1 6" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestJoin(t *testing.T) {
-	got := runFile(t, "join.cont")
+	got := runFile(t, "47_join.cont")
 	if strings.TrimSpace(got) != "Ada dark" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestPipe(t *testing.T) {
-	got := runFile(t, "pipe.cont")
+	got := runFile(t, "32_pipe.cont")
 	if strings.TrimSpace(got) != "saved:Ada" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestLabel(t *testing.T) {
-	got := runFile(t, "label.cont")
+	got := runFile(t, "33_label.cont")
 	if strings.TrimSpace(got) != "escaped" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestUsing(t *testing.T) {
-	got := runFile(t, "using.cont")
+	got := runFile(t, "35_using.cont")
 	if !strings.Contains(got, "hello from log.txt") || !strings.Contains(got, "closed") {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestGenerator(t *testing.T) {
-	got := runFile(t, "generator.cont")
+	got := runFile(t, "34_generator.cont")
 	if strings.TrimSpace(got) != "0\n1\n2\ndone" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestMatch(t *testing.T) {
-	got := runFile(t, "match.cont")
+	got := runFile(t, "48_match.cont")
 	if strings.TrimSpace(got) != "Ada" {
 		t.Fatalf("got %q", got)
 	}
@@ -147,56 +147,56 @@ func runFile(t *testing.T, name string) string {
 }
 
 func TestSupervise(t *testing.T) {
-	got := runFile(t, "supervise.cont")
+	got := runFile(t, "49_supervise.cont")
 	if !strings.Contains(got, "supervisor restart") || !strings.Contains(got, "healthy") {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestStateMachine(t *testing.T) {
-	got := runFile(t, "statemachine.cont")
+	got := runFile(t, "50_statemachine.cont")
 	if !strings.Contains(got, "flee 10") {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestDeliberate(t *testing.T) {
-	got := runFile(t, "deliberate.cont")
+	got := runFile(t, "36_deliberate.cont")
 	if strings.TrimSpace(got) != "42" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestBackpressure(t *testing.T) {
-	got := runFile(t, "backpressure.cont")
+	got := runFile(t, "37_backpressure.cont")
 	if !strings.Contains(got, "processed 1") || !strings.Contains(got, "processed 3") {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestWatchdog(t *testing.T) {
-	got := runFile(t, "watchdog.cont")
+	got := runFile(t, "38_watchdog.cont")
 	if !strings.Contains(got, "deadlock-path") {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestBorrowLib(t *testing.T) {
-	got := runFile(t, "borrow.cont")
+	got := runFile(t, "52_borrow.cont")
 	if !strings.Contains(got, "16") {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestShadowLib(t *testing.T) {
-	got := runFile(t, "shadow.cont")
+	got := runFile(t, "40_shadow.cont")
 	if !strings.Contains(got, "ok:p") {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestLipgloss(t *testing.T) {
-	got := runFile(t, "lipgloss.cont")
+	got := runFile(t, "42_lipgloss.cont")
 	if !strings.Contains(got, "contin") || !strings.Contains(got, "CPS") {
 		t.Fatalf("got %q", got)
 	}
@@ -237,8 +237,29 @@ func TestWhileLib(t *testing.T) {
 	}
 }
 
+func TestAutodiff(t *testing.T) {
+	got := runFile(t, "26_autodiff.cont")
+	if strings.TrimSpace(got) != "11 7" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestGradientDescent(t *testing.T) {
+	got := runFile(t, "27_gradient_descent.cont")
+	if !strings.Contains(got, "2.99") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestBacktrackingQueens(t *testing.T) {
+	got := runFile(t, "28_backtracking.cont")
+	if strings.TrimSpace(got) != "[1, 3, 0, 2]" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestFFILibs(t *testing.T) {
-	got := runFile(t, "ffi_libs.cont")
+	got := runFile(t, "41_ffi_libs.cont")
 	if !strings.Contains(got, "lease released") {
 		t.Fatalf("got %q", got)
 	}

@@ -150,7 +150,9 @@ if(x + y == 7, function() {
 });
 ```
 
-Prints `1 6`. `fail()` backtracks.
+Prints `1 6`. `fail()` backtracks. A larger search (4-queens) is `examples/28_backtracking.cont`.
+
+Forward-mode autodiff uses dual numbers `{ v, d }`; gradient descent steps `x = x - lr * r.d`. See `examples/26_autodiff.cont` and `examples/27_gradient_descent.cont`.
 
 ## Fibers
 
@@ -200,5 +202,5 @@ Do this instead: `var x <- add(1, 2);` and `if(x, function(){…}, function(){�
 
 ## Next
 
-- Cookbook numbered files in `examples/`
+- Numbered files `examples/01_hello.cont` … `examples/52_borrow.cont`
 - Full grammar and FFI rules in `SPEC.md`

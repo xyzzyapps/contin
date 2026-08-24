@@ -68,8 +68,9 @@ if(n > 5, function() { print("big", halt); }, function() { print("small", halt);
 
 ## Run examples
 
-Language intro: `examples/01_hello.cont` … `examples/14_match.cont`  
-Cookbooks: `examples/15_fibers.cont` … `examples/25_pipeline_etl.cont`
+All examples are numbered `01` … `52` in `examples/`.
+
+Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`) and extra library samples (`45`–`52`).
 
 ```bash
 go run ./cmd/contin examples/08_recursion.cont

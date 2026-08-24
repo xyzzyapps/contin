@@ -14,7 +14,7 @@ def cps(src: str) -> str:
 
 
 def test_pipeline():
-    src = (EX / "pipe.cont").read_text(encoding="utf-8")
+    src = (EX / "32_pipe.cont").read_text(encoding="utf-8")
     out = cps(src)
     assert "fetch_user(" in out
     assert "validate_permissions(" in out
@@ -52,7 +52,7 @@ def test_label_break():
 
 
 def test_using():
-    src = (EX / "using.cont").read_text(encoding="utf-8")
+    src = (EX / "35_using.cont").read_text(encoding="utf-8")
     out = cps(src)
     assert "open_file" in out
     assert "close_file" in out
@@ -61,7 +61,7 @@ def test_using():
 
 
 def test_generator():
-    src = (EX / "generator.cont").read_text(encoding="utf-8")
+    src = (EX / "34_generator.cont").read_text(encoding="utf-8")
     out = cps(src)
     assert "k_yield" in out
     assert "k_done" in out
@@ -69,36 +69,36 @@ def test_generator():
 
 
 def test_supervise():
-    out = cps((EX / "supervise.cont").read_text(encoding="utf-8"))
+    out = cps((EX / "49_supervise.cont").read_text(encoding="utf-8"))
     assert "create_supervisor" in out
     assert "k_restart" in out
 
 
 def test_state_machine():
-    out = cps((EX / "statemachine.cont").read_text(encoding="utf-8"))
+    out = cps((EX / "50_statemachine.cont").read_text(encoding="utf-8"))
     assert "register_state" in out
     assert "transition_to" in out
 
 
 def test_deliberate():
-    out = cps((EX / "deliberate.cont").read_text(encoding="utf-8"))
+    out = cps((EX / "36_deliberate.cont").read_text(encoding="utf-8"))
     assert "evaluate_parallel_continuations" in out
     assert "solve_problem" in out
 
 
 def test_backpressure():
-    out = cps((EX / "backpressure.cont").read_text(encoding="utf-8"))
+    out = cps((EX / "37_backpressure.cont").read_text(encoding="utf-8"))
     assert "run_backpressure" in out
     assert "k_ack" in out
 
 
 def test_watchdog():
-    out = cps((EX / "watchdog.cont").read_text(encoding="utf-8"))
+    out = cps((EX / "38_watchdog.cont").read_text(encoding="utf-8"))
     assert "register_lock_wait" in out
 
 
 def test_match():
-    src = (EX / "match.cont").read_text(encoding="utf-8")
+    src = (EX / "48_match.cont").read_text(encoding="utf-8")
     out = cps(src)
     assert "try_match_user" in out
     assert "try_match_admin" in out

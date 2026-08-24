@@ -1,0 +1,47 @@
+// Minimize loss(x) = (x - 3)^2 with gradient descent.
+// The gradient comes from dual-number AD, not a hand-written derivative.
+
+function const(v, k) {
+    k({ v: v, d: 0 });
+}
+
+function wrt(v, k) {
+    k({ v: v, d: 1 });
+}
+
+function dadd(a, b, k) {
+    k({ v: a.v + b.v, d: a.d + b.d });
+}
+
+function dmul(a, b, k) {
+    k({ v: a.v * b.v, d: a.d * b.v + a.v * b.d });
+}
+
+function loss(x, k) {
+    var three <- const(3);
+    var nthree <- const(0 - 3);
+    var d <- dadd(x, nthree);
+    dmul(d, d, k);
+}
+
+var x = 0;
+var lr = 0.25;
+var step = 0;
+
+function loop(k) {
+    if(step >= 20, function() {
+        k(x);
+    }, function() {
+        wrt(x, function(xd) {
+            loss(xd, function(r) {
+                x = x - lr * r.d;
+                step = step + 1;
+                loop(k);
+            });
+        });
+    });
+}
+
+loop(function(final) {
+    print(final, halt);
+});

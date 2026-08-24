@@ -145,7 +145,7 @@ Register from `lib.Install` via `vm.Plugin`.
 |---|---|
 | `while(test, body, k)` | `test(ck)` delivers a bool; `body(done)` then loops |
 | `foreach(arr, body, k)` | `body(item, next)` |
-| `choice(arr, k)` | `k(elem)` for each candidate; `fail()` backtracks |
+| `choice(arr, k)` | `k(elem)` for each candidate; `fail()` backtracks. Search example: `examples/28_backtracking.cont` (4-queens). Dual-number AD / gradient descent are user-level (`examples/26_autodiff.cont`, `27_gradient_descent.cont`), not FFI. |
 | `try_match(val, tag, ok, fail)` | `val.tag == tag` then `ok(val)` else `fail()` |
 | `perform(tag, payload…, resume)` | algebraic effect |
 | `with_handler({Tag: fn}, body, k)` | `body(done)` |
