@@ -1,0 +1,24 @@
+register_state("AggressiveMode", {
+    enter: function(k_enter) { k_enter(); },
+    exit: function(k_exit) { k_exit(); },
+    events: {
+        on_damage: function(amount, k) {
+            if(amount > 50, function() {
+                transition_to("FleeMode", 10, k);
+            }, function() {
+                k();
+            });
+        }
+    }
+}, function(_) {
+    register_state("FleeMode", {
+        enter: function(health, k_enter) {
+            print("flee " + health);
+            k_enter();
+        },
+        exit: function(k_exit) { k_exit(); },
+        events: {}
+    }, function(_) {
+        emit("on_damage", 90, halt);
+    });
+});

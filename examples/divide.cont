@@ -1,0 +1,5 @@
+var result <- divide(10, 0) else (err) {
+    print("Failed: " + err);
+    print(0, halt);
+};
+print("Result: " + result, halt);

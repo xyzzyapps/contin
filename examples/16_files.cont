@@ -1,0 +1,7 @@
+var path <- join_path(".", "contin_demo.txt");
+var _w <- write_file(path, "hello files\n");
+var _a <- append_file(path, "line two\n");
+var text <- read_file(path);
+print(text);
+var _rm <- remove_file(path);
+print("removed", halt);

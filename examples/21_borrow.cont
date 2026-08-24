@@ -1,0 +1,5 @@
+var buf = { capacity: 16 };
+var (ref, restore) <- borrow(buf);
+print(ref.capacity);
+var owned <- restore();
+print(owned.capacity, halt);

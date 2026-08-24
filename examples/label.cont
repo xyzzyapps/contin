@@ -1,0 +1,10 @@
+function(k_exit) {
+    var data <- id({ valid: true, value: 9 });
+    if(data.valid, function() {
+        k_exit(data.value);
+    }, function() {
+        print("missed", halt);
+    });
+}(function(_lv) {
+    print("escaped", halt);
+});

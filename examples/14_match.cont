@@ -1,0 +1,6 @@
+var payload = { tag: "User", name: "Ada", is_active: true };
+try_match(payload, "User", function(u) {
+    print(u.name, halt);
+}, function() {
+    print("Guest", halt);
+});

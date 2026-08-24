@@ -1,0 +1,3 @@
+var lease <- with_lease("db_migration", 5, 1);
+print(lease);
+print("migrated", halt);

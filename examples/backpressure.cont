@@ -1,0 +1,5 @@
+var data_source = [1, 2, 3];
+run_backpressure(10, data_source, function(item, k_ack) {
+    print("processed", item);
+    k_ack();
+});

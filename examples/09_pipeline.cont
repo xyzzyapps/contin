@@ -1,0 +1,4 @@
+function double(x, k) { k(x * 2); }
+function inc(x, k) { k(x + 1); }
+var out <- 10 |> double() |> inc();
+print(out, halt);

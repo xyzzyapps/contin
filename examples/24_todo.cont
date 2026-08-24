@@ -1,0 +1,7 @@
+var items = ["write spec", "add fibers"];
+foreach(items, function(item, next) {
+    print("-", item);
+    next();
+}, function(_) {
+    print("2 tasks", halt);
+});

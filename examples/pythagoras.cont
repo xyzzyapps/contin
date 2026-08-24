@@ -1,0 +1,12 @@
+function pythagoras(a, b, k) {
+    mul(a, a, function(a_sq) {
+        mul(b, b, function(b_sq) {
+            add(a_sq, b_sq, function(sum) {
+                sqrt(sum, k);
+            });
+        });
+    });
+}
+pythagoras(3, 4, function(result) {
+    print(result, halt);
+});

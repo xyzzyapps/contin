@@ -1,0 +1,13 @@
+function solve1(prompt, k) { k({ answer: "42", confidence: 0.9 }); }
+function solve2(prompt, k) { k({ answer: "42", confidence: 0.8 }); }
+function solve3(prompt, k) { k({ answer: "42", confidence: 0.7 }); }
+var model1 = { solve_problem: solve1 };
+var model2 = { solve_problem: solve2 };
+var model3 = { solve_problem: solve3 };
+var prompt = "life";
+evaluate_parallel_continuations(
+    [model1, model2, model3],
+    function(agent, k) { agent.solve_problem(prompt, k); },
+    0.8,
+    function(consensus_answer) { print(consensus_answer, halt); }
+);

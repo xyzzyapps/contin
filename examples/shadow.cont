@@ -1,0 +1,9 @@
+function primary_service(payload, k) {
+    k("ok:" + payload);
+}
+function canary_service(payload, k) {
+    k("ok:" + payload);
+}
+
+var main_res <- shadow(canary_service, primary_service, "p");
+print(main_res, halt);

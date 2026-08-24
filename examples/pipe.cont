@@ -1,0 +1,12 @@
+function fetch_user(input, k) {
+    k({ id: input, name: "Ada" });
+}
+function validate_permissions(user, k) {
+    k(user);
+}
+function save_record(user, k) {
+    k("saved:" + user.name);
+}
+var input = 42;
+var final_result <- input |> fetch_user() |> validate_permissions() |> save_record();
+print(final_result, halt);

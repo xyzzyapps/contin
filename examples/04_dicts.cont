@@ -1,0 +1,2 @@
+var user = { name: "Ada", id: 1 };
+print(user.name, user.id, halt);

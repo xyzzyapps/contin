@@ -1,0 +1,6 @@
+foreach([10, 20, 30], function(item, next) {
+    print(item);
+    next();
+}, function(_) {
+    print("done", halt);
+});

@@ -1,0 +1,197 @@
+# Contin specification
+
+For language implementers, FFI authors, and coding agents. End users should start with README.md and TUTORIAL.md.
+
+## 1. Design invariants
+
+1. **No returns.** A Contin function never produces a Go/C-style return value. The last parameter (by convention `k`) is a closure. Delivering a result means **calling** `k`.
+2. **Every Contin-to-Contin call is a tail call.** The interpreter trampolines thunks so language recursion does not grow the Go stack.
+3. **Activation records are heap closures.** Unused continuations are garbage.
+4. **Syntax is tiny.** Control flow beyond application is a library. Keywords are only: `function`, `var`, `else`, `true`, `false`, `null`.
+5. **FFI is continuation-shaped.** A Go builtin takes `args []Value` whose **last** element is usually a continuation. It must eventually `Host.Apply` / `Host.Cont` that continuation (or `halt` / `Fail`).
+
+## 2. Kernel syntax
+
+```
+program     := stmt*
+stmt        := fndecl | varstmt | assign | block | exprstmt
+fndecl      := "function" ident "(" idents ")" block
+varstmt     := "var" (ident | "(" idents ")") ("=" | "<-") expr [ "else" "(" ident ")" stmt ]
+assign      := ident "=" expr
+block       := "{" stmt* "}"
+exprstmt    := expr
+expr        := pipe | or | and | eq | rel | add | mul | unary | postfix | primary
+pipe        := expr "|>" call
+call        := expr "(" expr,* ")"
+primary     := ident | number | string | true | false | null
+             | "function" "(" idents ")" block
+             | "[" expr,* "]" | "{" (ident ":" expr),* "}" | "(" expr ")"
+```
+
+Comments: `//` to end of line, `/* */`.
+
+### 2.1 Desugaring (normative)
+
+**CPS bind**
+
+```
+var x <- f(a, b)
+<rest>
+```
+
+→ `f(a, b, function(x) { <rest> })`
+
+**Dual continuation**
+
+```
+var x <- f(a) else (e) { <fail> }
+<rest>
+```
+
+→ `f(a, function(x) { <rest> }, function(e) { <fail> })`
+
+**Pipeline**
+
+```
+var y <- v |> f() |> g(1)
+```
+
+→ `f(v, function(r1) { g(r1, 1, function(y) { … }) })`
+
+The piped value is the **first** argument of each stage; extra arguments follow; the continuation is last.
+
+**Anonymous IIFE**
+
+`function(k) { … }(cont)` is a call whose callee is a function expression.
+
+## 3. Values
+
+| Tag | Contin | Go FFI |
+|---|---|---|
+| null | `null` | `interp.Null{}` |
+| bool | `true`/`false` | `interp.Bool` |
+| number | IEEE float | `interp.Number` (float64) |
+| string | `"…"` | `interp.String` |
+| list | `[…]` | `*interp.Array` |
+| dict | `{ k: v }` | `*interp.Object` |
+| closure | `function` | `*interp.Closure` |
+| builtin | host | `*interp.Builtin` |
+
+Truthiness: `null` and `false` and `0` and `""` are false; everything else is true (including empty list/dict).
+
+Member `obj.field` and index `arr[i]` are pure (not calls). Missing index → `null`.
+
+## 4. Evaluation
+
+The machine is a trampoline:
+
+```
+type Thunk func() Thunk
+for t != nil && !halted { t = t() }
+then drain VM.ready (fiber queue) until empty or halt
+```
+
+- **Pure expr:** literals, vars, arith, objects, lists, members. **Calls are illegal in value position** except as the callee/args of another call or a `<-` bind.
+- **Statement `f(...)` in tail position:** apply `f` to evaluated args (no extra `k` inserted).
+- **Statement `f(...)` not in tail:** desugar inserts `function(_dummy) { <rest> }` as the last argument.
+- **`halt`:** run `Host.Defer` callbacks LIFO, then stop. Ready fibers are **not** drained after halt.
+
+Operators `+ - * / % == != < > <= >= && || !` on pure values; `+` concatenates if either side is a string.
+
+## 5. Primitive host functions (prelude)
+
+Always present, no plugin required:
+
+`add sub mul div mod eq ne lt gt le ge and or sqrt neg not id len get push print halt callcc if`
+
+**`if(cond, thenFn, elseFn)`**  
+`thenFn` and `elseFn` are **zero-argument** closures. The selected one is applied with `[]`. If `if` appears as a non-tail statement, the desugarer copies `<rest>` into **both** function bodies.
+
+**`callcc(f, k)`** applies `f` to `k` (one argument: the current continuation).
+
+**`print(…, k)`** writes args joined by space, then `k(null)`.
+
+**`halt(…)`** ignores args, runs defers, stops.
+
+## 6. FFI contract (Go)
+
+```
+h.Def("name", func(args []interp.Value) interp.Thunk)
+h.Cont(k, v)           // apply k to one value
+h.Apply(fn, args)      // apply closure or builtin
+h.Fail(err)            // abort process
+h.Enqueue / Dequeue    // fiber ready queue
+h.Defer(fn)            // run on halt
+h.Print(...)           // write VM.Out
+```
+
+Helpers: `AsNum`, `AsStr`, `AsObj`, `AsArr`, `ObjOf`, `ArrOf`, `SplitK` (splits last arg as `k`).
+
+**Rules for agents adding FFI**
+
+1. Last argument is the success continuation unless the function documents dual `ok, err`.
+2. Never block the Go trampoline except in documented cases (`audio_beep` sleeps; `ray_loop` owns the OS frame loop).
+3. Do not grow the Go stack with Contin-level recursion; return a `Thunk`.
+4. Dual-bind libraries (`divide`, `verify_*`) take `(…, ok, err)` when `else` is used.
+5. CGO libraries (`ray_*`, `audio_*`) must exist as stubs when `CGO_ENABLED=0`.
+
+Register from `lib.Install` via `vm.Plugin`.
+
+## 7. Standard library (plugins)
+
+### 7.1 Control
+
+| Name | Shape |
+|---|---|
+| `while(test, body, k)` | `test(ck)` delivers a bool; `body(done)` then loops |
+| `foreach(arr, body, k)` | `body(item, next)` |
+| `choice(arr, k)` | `k(elem)` for each candidate; `fail()` backtracks |
+| `try_match(val, tag, ok, fail)` | `val.tag == tag` then `ok(val)` else `fail()` |
+| `perform(tag, payload…, resume)` | algebraic effect |
+| `with_handler({Tag: fn}, body, k)` | `body(done)` |
+| `with_resource(res, body, k)` | `body(res, k)`; prints close on halt |
+| `open_file(path, k)` | fake file object `{path, bytes}` |
+| `divide(a, b, ok, err?)` | err if `b == 0` |
+
+### 7.2 Fibers
+
+Cooperative. `spawn` enqueues a fiber; `join` parks until `done`; `yield` switches.
+
+| Name | Shape |
+|---|---|
+| `spawn(body, k)` | `body(done)`; `k(id)` |
+| `yield(k)` | later `k(null)` |
+| `join(id, k)` | `k(result)` when fiber calls `done(result)` |
+
+### 7.3 Files
+
+`read_file`, `write_file`, `append_file`, `file_exists`, `list_dir`, `mkdir`, `remove_file`, `cwd`, `join_path` — last arg `k`, errors via `Fail`.
+
+### 7.4 Actors / state / memory
+
+`create_supervisor(policy, max, work, ok, fault)` — `work(k_restart, k_ok)`.  
+`fork_cont(b1, b2, …, joinK)`.  
+`register_state`, `transition_to`, `emit`.  
+`borrow(owned, k)` — `k(ref, restore)`.  
+`with_lease(id, ttl, hb, k)`.  
+`shadow(canary, primary, payload, k)`.  
+`gc_safepoint(k)`.
+
+### 7.5 Media
+
+Lipgloss: `style`, `style_print`, `join_horizontal`, `join_vertical`.  
+Raylib / miniaudio: see README; CGO required for real devices.
+
+## 8. Errors
+
+Host `Fail` sets `vm.err` and `halted`. Undefined identifier, call in value position, non-function apply, arity mismatch on **closures** (not builtins) are errors.
+
+## 9. Agent checklist
+
+When generating Contin:
+
+- Every user function that “returns” must take `k` and call it.
+- Use `var x <- f(…)` instead of `var x = f(…)` when `f` is effectful.
+- Use `if(c, function(){…}, function(){…})` not `if (c) { }`.
+- End the program with `halt` or a call whose continuation is `halt`.
+- Do not invent keywords. New control = new FFI `h.Def`.

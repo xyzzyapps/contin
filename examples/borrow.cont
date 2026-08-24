@@ -1,0 +1,5 @@
+var my_buffer = { capacity: 16 };
+var (ref, restore) <- borrow(my_buffer);
+var processed_len = 8;
+var owned <- restore();
+print("Original buffer size: " + owned.capacity, halt);

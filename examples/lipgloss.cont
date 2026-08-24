@@ -1,0 +1,4 @@
+var title <- style({ fg: "#FF5F87", bold: true, border: true, padding: 1 }, "contin");
+var body <- style({ fg: "#A6E3A1" }, "CPS + lipgloss");
+var row <- join_horizontal(title, body);
+print(row, halt);

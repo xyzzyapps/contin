@@ -1,0 +1,9 @@
+function pythagoras(a, b, k) {
+    var a_sq <- mul(a, a);
+    var b_sq <- mul(b, b);
+    var sum <- add(a_sq, b_sq);
+    sqrt(sum, k);
+}
+pythagoras(3, 4, function(result) {
+    print(result, halt);
+});

@@ -1,0 +1,11 @@
+function count_spaces(s, i, n, k) {
+    var L <- len(s);
+    if(i >= L, function() {
+        k(n);
+    }, function() {
+        count_spaces(s, i + 1, n + 1, k);
+    });
+}
+count_spaces("one two", 0, 0, function(n) {
+    print(n, halt);
+});

@@ -1,0 +1,14 @@
+function fetch_user(id, k) {
+    k({ tag: "User", id: id, name: "Ada" });
+}
+function fetch_config(k) {
+    k({ theme: "dark" });
+}
+var id = 7;
+fork_cont(
+    function(k1) { fetch_user(id, k1); },
+    function(k2) { fetch_config(k2); },
+    function(user, config) {
+        print(user.name, config.theme, halt);
+    }
+);

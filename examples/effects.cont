@@ -1,0 +1,13 @@
+with_handler({
+    QueryUser: function(id, resume) {
+        resume({ tag: "User", id: id, name: "Ada" });
+    },
+    FetchPosts: function(uid, resume) {
+        resume([1, 2, 3]);
+    }
+}, function(_hk) {
+    var user <- perform("QueryUser", 42);
+    var posts <- perform("FetchPosts", user.id);
+    print(user.name, posts);
+    _hk();
+}, halt);

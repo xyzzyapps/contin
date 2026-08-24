@@ -1,0 +1,18 @@
+function range(min, max, k_yield, k_done) {
+    function loop(curr, k) {
+        if(curr < max, function() {
+            k_yield(curr, function() {
+                loop(curr + 1, k);
+            });
+        }, function() {
+            k_done();
+        });
+    }
+    loop(min, k_done);
+}
+range(0, 3, function(n, resume) {
+    print(n);
+    resume();
+}, function() {
+    print("done", halt);
+});

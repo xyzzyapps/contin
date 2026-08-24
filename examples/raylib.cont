@@ -1,0 +1,16 @@
+// Requires CGO_ENABLED=1. Close the window to finish.
+ray_init(640, 360, "contin raylib", function(_) {
+    ray_set_fps(60, function(_) {
+        ray_loop(function(next) {
+            ray_begin_draw(function(_) {
+                ray_clear(20, 24, 32, 255, function(_) {
+                    ray_rect(40, 80, 120, 80, 255, 95, 135, 255, function(_) {
+                        ray_text("contin / raylib", 40, 40, 24, 255, 255, 255, 255, function(_) {
+                            ray_end_draw(next);
+                        });
+                    });
+                });
+            });
+        }, halt);
+    });
+});

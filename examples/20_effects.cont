@@ -1,0 +1,7 @@
+with_handler({
+    Get: function(_, resume) { resume("secret"); }
+}, function(done) {
+    var v <- perform("Get", 0);
+    print(v);
+    done();
+}, halt);

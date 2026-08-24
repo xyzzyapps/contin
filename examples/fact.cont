@@ -1,0 +1,12 @@
+function fact(n, k) {
+    if(n <= 1, function() {
+        k(1);
+    }, function() {
+        var n1 = n - 1;
+        var rec <- fact(n1);
+        k(n * rec);
+    });
+}
+fact(10, function(r) {
+    print(r, halt);
+});

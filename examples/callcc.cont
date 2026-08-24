@@ -1,0 +1,7 @@
+function early(k) {
+    var x <- add(1, 2);
+    k(x);
+}
+callcc(early, function(result) {
+    print(result, halt);
+});

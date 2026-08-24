@@ -1,0 +1,5 @@
+register_lock_wait(0, ["deadlock"], function(res) {
+    print("acquired", res, halt);
+}, function(fault) {
+    print("deadlock-path", halt);
+});

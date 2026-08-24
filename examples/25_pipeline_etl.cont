@@ -1,0 +1,5 @@
+function parse(raw, k) { k(raw + 1); }
+function clean(n, k) { k(n * 10); }
+function load(n, k) { print("loaded", n); k(n); }
+var out <- 3 |> parse() |> clean() |> load();
+print(out, halt);

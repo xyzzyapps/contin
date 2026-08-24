@@ -1,0 +1,4 @@
+var lease <- with_lease("db_migration", 5, 1);
+print(lease);
+var _g <- gc_safepoint();
+print("ok", halt);

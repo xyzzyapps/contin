@@ -1,0 +1,6 @@
+// Requires CGO_ENABLED=1. Plays a short beep via miniaudio.
+audio_init(function(_) {
+    audio_beep(440, 300, function(_) {
+        audio_uninit(halt);
+    });
+});

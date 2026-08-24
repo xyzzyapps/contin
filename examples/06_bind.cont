@@ -1,0 +1,5 @@
+var a_sq <- mul(3, 3);
+var b_sq <- mul(4, 4);
+var sum <- add(a_sq, b_sq);
+var hyp <- sqrt(sum);
+print(hyp, halt);

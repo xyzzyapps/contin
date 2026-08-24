@@ -1,0 +1,13 @@
+var n = 0;
+create_supervisor(Restart.OneForOne, 3,
+    function(k_restart, k_ok) {
+        n = n + 1;
+        if(n < 3, function() {
+            panic("crash");
+        }, function() {
+            k_ok("healthy");
+        });
+    },
+    function(res) { print(res, halt); },
+    function(fault) { print(fault, halt); }
+);

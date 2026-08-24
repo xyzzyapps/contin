@@ -1,0 +1,18 @@
+register_state("Idle", {
+    enter: function(k_enter) { k_enter(); },
+    exit: function(k_exit) { k_exit(); },
+    events: {
+        go: function(k) { transition_to("Run", k); }
+    }
+}, function(_) {
+    register_state("Run", {
+        enter: function(k_enter) {
+            print("running");
+            k_enter();
+        },
+        exit: function(k_exit) { k_exit(); },
+        events: {}
+    }, function(_) {
+        emit("go", halt);
+    });
+});

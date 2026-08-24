@@ -1,0 +1,10 @@
+spawn(function(done) {
+    print("fiber-a");
+    yield(function(_) {
+        print("fiber-a-2");
+        done("ok");
+    });
+}, function(id) {
+    var r <- join(id);
+    print(r, halt);
+});

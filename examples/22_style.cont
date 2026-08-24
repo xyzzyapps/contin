@@ -1,0 +1,2 @@
+var title <- style({ fg: "#89B4FA", bold: true }, "cookbook");
+print(title, halt);

@@ -1,0 +1,9 @@
+function fact(n, k) {
+    if(n <= 1, function() {
+        k(1);
+    }, function() {
+        var rec <- fact(n - 1);
+        k(n * rec);
+    });
+}
+fact(5, function(r) { print(r, halt); });

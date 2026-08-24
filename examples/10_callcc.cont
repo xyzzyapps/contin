@@ -1,0 +1,6 @@
+function early(k) {
+    k(99);
+}
+callcc(early, function(v) {
+    print(v, halt);
+});

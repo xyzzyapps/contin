@@ -1,0 +1,7 @@
+fork_cont(
+    function(k1) { k1("left"); },
+    function(k2) { k2("right"); },
+    function(a, b) {
+        print(a, b, halt);
+    }
+);

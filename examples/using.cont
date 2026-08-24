@@ -1,0 +1,5 @@
+var file <- open_file("log.txt");
+with_resource(file, function(f, k) {
+    print(f.bytes);
+    k();
+}, halt);
