@@ -1,3 +1,6 @@
+[![Built with Grok](https://img.shields.io/badge/Built_with-Grok-000000?style=flat&logo=xai&logoColor=white)](https://grok.com)
+
+
 # Contin
 
 A small **continuation-passing** language. Functions do not return. Every result is handed to an extra argument — the continuation, usually called `k`.
