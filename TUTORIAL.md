@@ -1,97 +1,129 @@
-# Learn Contin in Y minutes
+# Contin for async JavaScript programmers
 
-Contin is a tiny language where **functions never return**. You pass `k` — “what to do with the result.”
+Contin looks like JavaScript. It is **CPS**: functions never return on a call stack. `return`, `await`, and `k` are the same idea as `async`/`await`, except you can store the continuation and call it twice.
 
 ```bash
 go run ./cmd/contin examples/01_hello.cont
 ```
 
+| JavaScript | Contin |
+|---|---|
+| `async function add(a, b) { return a + b; }` | `fn add(a, b) { return a + b; }` |
+| `const x = await add(2, 3)` | `let x = await add(2, 3)` or `let x <- add(2, 3)` |
+| `if (n > 5) { … } else { … }` | same |
+| `while (n < 3) { … }` | same |
+| `for (x of xs) { … }` | same |
+| `() => a + b` | `(a, b) => a + b` |
+| `fetch(url)` | `let body = await fetch(url)` (WASM) |
+| `setTimeout(fn, ms)` | same (WASM) |
+| process exit | `halt` — **CLI only**. Browser pages omit `halt` so listeners keep running. |
+
+`<-` and `await` are the same bind. Use `await` if you think in Promises; it does **not** allocate a Promise.
+
 ## Hello
 
 ```javascript
-print("hello, contin", halt);
+console.log("hello, contin", halt);
 ```
 
-`halt` means stop. `print` takes values plus a continuation.
+`print` is the same builtin as `console.log`. Last argument is the continuation. `halt` stops a **CLI** process.
+
+A page (WASM) should **not** call `halt`. Falling off the end leaves the JS event loop alive; `dom_on` / `addEventListener` still fire.
 
 ## Values
 
 ```javascript
-var n = 42;
-var s = "hi";
-var xs = [1, 2, 3];
-var user = { name: "Ada", id: 1 };
-print(user.name, xs[0], halt);
+let n = 42;
+const s = "hi";
+let xs = [1, 2, 3];
+let user = { name: "Ada", id: 1 };
+console.log(user.name, xs[0], halt);
 ```
 
-Lists and dicts are first-class. `var x = …` is only for **pure** expressions (no calls).
+`let` is `var`. `const` cannot be assigned later. `===` / `!==` are `==` / `!=`.
 
-## Continuations are returns
+`let x = …` is only for **pure** expressions (no calls). A call needs `await` / `<-`.
+
+## `return` is the continuation
 
 ```javascript
-function add(a, b, k) {
-    k(a + b);
+fn add(a, b) {
+    return a + b;
 }
 
-add(2, 3, function(sum) {
-    print(sum, halt);    // 5
+let sum = await add(2, 3);
+console.log(sum, halt);    // 5
+```
+
+If a function uses `return` and has no parameter named `k`, Contin appends `k`. `return x` is `k(x)`. `return f(a)` is `f(a, k)`.
+
+You can still write CPS by hand:
+
+```javascript
+fn add(a, b, k) {
+    k(a + b);
+}
+add(2, 3, (sum) => {
+    console.log(sum, halt);
 });
 ```
 
-The last parameter is always “the rest of the program.”
+`(a, b) => a + b` becomes `function(a, b, k) { k(a + b); }`.  
+`(x) => f(x)` stays `function(x) { f(x); }` (the body is already a call).
 
-## Bind sugar (`<-`)
+## Statements: `if` / `while` / `for`
 
-```javascript
-var sum <- add(2, 3);
-print(sum, halt);
-```
-
-Same as the nested `function(sum) { … }` above. Use `<-` whenever the right-hand side **calls** something.
-
-Failure continuation:
+These desugar to the existing library functions (`if`, `while`, `foreach`). Old call syntax still works.
 
 ```javascript
-var q <- divide(10, 0) else (err) {
-    print(err, halt);
-};
-print(q, halt);
-```
-
-## Closures
-
-```javascript
-function make_adder(n, k) {
-    k(function(x, k2) { k2(x + n); });
+if (n > 5) {
+    console.log("big", halt);
+} else {
+    console.log("small", halt);
 }
-var add5 <- make_adder(5);
-var y <- add5(10);
-print(y, halt);          // 15
+
+let i = 0;
+while (i < 3) {
+    console.log(i);
+    i = i + 1;
+}
+
+let s = 0;
+for (x of [1, 2, 3]) {
+    s = s + x;
+}
+
+for (let j = 0; j < 4; j = j + 1) {
+    s = s + j;
+}
 ```
 
-## Branching is a function
+`return` inside `if` / `while` / `for` still returns from the **enclosing function**, not from the loop callback.
 
-There is no `if` **statement**. `if` is a library that picks a zero-arg closure:
+## Sequential host calls
+
+Because `return` (or later statements) is “the rest,” you do not nest callbacks:
 
 ```javascript
-if(n > 5,
-    function() { print("big", halt); },
-    function() { print("small", halt); }
-);
+fn setBrush() {
+    canvas_set(ctx, "strokeStyle", color);
+    canvas_set(ctx, "lineWidth", width);
+    return;
+}
 ```
 
 ## Recursion (no stack)
 
 ```javascript
-function fact(n, k) {
-    if(n <= 1, function() {
-        k(1);
-    }, function() {
-        var rec <- fact(n - 1);
-        k(n * rec);
-    });
+fn fact(n) {
+    if (n <= 1) {
+        return 1;
+    }
+    let rec = await fact(n - 1);
+    return n * rec;
 }
-fact(5, function(r) { print(r, halt); });  // 120
+let r = await fact(5);
+console.log(r, halt);  // 120
 ```
 
 Deep tail recursion will not overflow the host stack.
@@ -99,108 +131,125 @@ Deep tail recursion will not overflow the host stack.
 ## Pipeline
 
 ```javascript
-function double(x, k) { k(x * 2); }
-function inc(x, k) { k(x + 1); }
-var out <- 10 |> double() |> inc();
-print(out, halt);        // 21
+fn double(x) { return x * 2; }
+fn inc(x) { return x + 1; }
+let out = await 10 |> double() |> inc();
+console.log(out, halt);        // 21
 ```
 
 The left value becomes the first argument of each stage.
 
-## Escape (`callcc`)
+## Escape (`callcc`) — more than Promises
 
 ```javascript
-function early(k) {
+fn early(k) {
     k(99);
 }
-callcc(early, function(v) {
-    print(v, halt);
+callcc(early, (v) => {
+    console.log(v, halt);
 });
 ```
 
-`jump` (here `k`) is a **multi-shot abort**: `k(99)` delivers 99 to the consumer and does not run code after the invoke. You may stash `k` and call it again (`examples/53_callcc_multishot.cont`).
-
-## Loops as libraries
-
-```javascript
-foreach([1, 2, 3], function(item, next) {
-    print(item);
-    next();
-}, halt);
-```
-
-```javascript
-var n = 0;
-while(function(ck) { ck(n < 3); }, function(done) {
-    print(n);
-    n = n + 1;
-    done();
-}, halt);
-```
+`k` is a **multi-shot abort**: you may stash it and call it again (`examples/53_callcc_multishot.cont`). That is the part JS `async` cannot do.
 
 ## Search (`choice` / `fail`)
 
 ```javascript
-var x <- choice([1, 2, 3]);
-var y <- choice([4, 5, 6]);
-if(x + y == 7, function() {
-    print(x, y, halt);
-}, function() {
+let x = await choice([1, 2, 3]);
+let y = await choice([4, 5, 6]);
+if (x + y === 7) {
+    console.log(x, y, halt);
+} else {
     fail();
-});
+}
 ```
 
-Prints `1 6`. `fail()` backtracks. A larger search (4-queens) is `examples/28_backtracking.cont`.
+Prints `1 6`. `fail()` backtracks. See `examples/28_backtracking.cont`.
 
-Forward-mode autodiff uses dual numbers `{ v, d }`; gradient descent steps `x = x - lr * r.d`. See `examples/26_autodiff.cont` and `examples/27_gradient_descent.cont`.
-
-## Fibers
+## Fibers and files
 
 ```javascript
-spawn(function(done) {
-    print("a");
+let id = await spawn((done) => {
+    console.log("a");
     done("ok");
-}, function(id) {
-    var r <- join(id);
-    print(r, halt);
+    return;
 });
+let r = await join(id);
+console.log(r, halt);
 ```
 
-`yield(k)` switches to another fiber, later calling `k`.
-
-## Files
+Files:
 
 ```javascript
-var _ <- write_file("t.txt", "hi\n");
-var s <- read_file("t.txt");
-print(s, halt);
+await write_file("t.txt", "hi\n");
+let s = await read_file("t.txt");
+console.log(s, halt);
 ```
 
-Also: `append_file`, `file_exists`, `list_dir`, `mkdir`, `remove_file`, `join_path`, `cwd`.
+`yield`, `append_file`, `file_exists`, `list_dir`, `mkdir`, `remove_file`, `join_path`, `cwd` work as before.
 
-## Tagged match
+## Browser (WASM)
+
+```powershell
+./web/build.ps1
+python -m http.server -d web 8080
+```
+
+JS calls `continRun(source)`. Names:
+
+| JS habit | Contin |
+|---|---|
+| `document.getElementById(id)` | `await document.getElementById(id)` or `await getElementById(id)` |
+| `el.addEventListener(type, fn)` | `addEventListener(el, type, fn)` |
+| `canvas.getContext("2d")` | `await getContext(canvas, "2d")` |
+| `fetch(url)` | `let text = await fetch(url)` |
+| `setTimeout(fn, ms)` | `setTimeout(fn, ms)` (schedules `fn`, continues immediately) |
+| `requestAnimationFrame(fn)` | same |
+
+Do **not** `halt` on a page. Paint: `examples/55_paint.cont`. WASM is built with **TinyGo** (`./web/build.ps1`).
+
+## Macros (Sweet.js rules)
+
+`macro` / `rule { pattern } => { template }` expand inside Contin (token stream, before parse). Same in the CLI and WASM.
 
 ```javascript
-try_match(val, "User", function(u) {
-    print(u.name, halt);
-}, function() {
-    print("nope", halt);
-});
+macro unless {
+  rule { ($cond:expr) { $body ... } } => {
+    if (!($cond)) { $body ... }
+  }
+}
+macro def {
+  rule { $name:ident ($args ...) { $body ... } } => {
+    fn $name($args ...) { $body ... }
+  }
+}
+
+def add(a, b) { return a + b; }
+unless (done) { print(await add(1, 2), halt); }
 ```
 
-Matches `val.tag == "User"`.
+`$x` — one token or a `(…)` / `{…}` group. `$x:ident` / `:lit` / `:expr`. `$x ...` — repetition. First matching rule wins. Bindings the template introduces (`let t = …`) are hygienic.
+
+Procedural transformer (compile-time Contin, like Sweet.js `syntax m = function (ctx) {…}`):
+
+```javascript
+syntax hi = function (ctx, k) {
+    k("print(\"hello\", halt);");
+};
+hi
+```
+
+See `examples/57_macros.cont`.
 
 ## What not to write
 
 ```javascript
-var x = add(1, 2);     // illegal: call in value position
-if (x) { }             // illegal: no if statement
-return x;              // illegal: no return keyword
+let x = add(1, 2);     // illegal: call in value position — use await
 ```
 
-Do this instead: `var x <- add(1, 2);` and `if(x, function(){…}, function(){…})`.
+`if (x) { }` and `return x` **are** legal now.
 
 ## Next
 
-- Numbered files `examples/01_hello.cont` … `examples/53_callcc_multishot.cont`
-- Full grammar and FFI rules in `SPEC.md`
+- Numbered files `examples/01_hello.cont` … `examples/56_js_stmt.cont`
+- Grammar and FFI: `SPEC.md`

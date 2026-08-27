@@ -81,6 +81,116 @@ func TestFnAlias(t *testing.T) {
 	}
 }
 
+func TestReturnImplicitK(t *testing.T) {
+	got := run(t, `
+fn add(a, b) { return a + b; }
+let x <- add(2, 3);
+print(x, halt);
+`)
+	if strings.TrimSpace(got) != "5" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestArrowAndEqEqEq(t *testing.T) {
+	got := run(t, `
+const n = 3;
+let eq <- ((a, b) => a === b)(n, 3);
+print(eq, halt);
+`)
+	if strings.TrimSpace(got) != "true" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestConstAssign(t *testing.T) {
+	prog, err := parser.Parse(`const n = 1; n = 2; print(n, halt);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog = desugar.Program(prog)
+	vm := interp.New()
+	lib.Install(vm)
+	if err := vm.Run(prog); err == nil {
+		t.Fatal("expected assign to const error")
+	}
+}
+
+func TestSweetMacros(t *testing.T) {
+	got := runFile(t, "57_macros.cont")
+	if strings.TrimSpace(got) != "5" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestMacroHygiene(t *testing.T) {
+	got := run(t, `
+macro swap {
+  rule { ($x:ident, $y:ident) } => {
+    { let t = $x; $x = $y; $y = t; }
+  }
+}
+let t = 99;
+let a = 1;
+let b = 2;
+swap(a, b);
+print(a, b, t, halt);
+`)
+	if strings.TrimSpace(got) != "2 1 99" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestSyntaxTransformer(t *testing.T) {
+	got := run(t, `
+syntax hi = function (ctx, k) {
+    k("print(\"hi\", halt);");
+};
+hi
+`)
+	if strings.TrimSpace(got) != "hi" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestAwaitAndStatements(t *testing.T) {
+	got := runFile(t, "56_js_stmt.cont")
+	if strings.TrimSpace(got) != "5 10 3 12" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestIfReturn(t *testing.T) {
+	got := run(t, `
+fn max(a, b) {
+    if (a > b) {
+        return a;
+    }
+    return b;
+}
+let m = await max(2, 9);
+console.log(m, halt);
+`)
+	if strings.TrimSpace(got) != "9" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestSequentialCalls(t *testing.T) {
+	got := run(t, `
+fn bump(x, k) { k(x + 1); }
+fn two() {
+    bump(1);
+    bump(2);
+    return;
+}
+two(function(_) { print("ok", halt); });
+`)
+	if strings.TrimSpace(got) != "ok" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestCallccAbort(t *testing.T) {
 	got := runFile(t, "10_callcc.cont")
 	if strings.TrimSpace(got) != "99" {

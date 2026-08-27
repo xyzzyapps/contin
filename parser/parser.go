@@ -5,7 +5,10 @@ import (
 	"strconv"
 
 	"contin/ast"
+	"contin/desugar"
+	"contin/interp"
 	"contin/lexer"
+	"contin/macro"
 )
 
 type Parser struct {
@@ -13,7 +16,27 @@ type Parser struct {
 	tok lexer.Token
 }
 
+type snap struct {
+	i   int
+	tok lexer.Token
+}
+
+func (p *Parser) mark() snap { return snap{i: p.lx.Tell(), tok: p.tok} }
+
+func (p *Parser) reset(s snap) {
+	p.lx.Seek(s.i)
+	p.tok = s.tok
+}
+
 func Parse(src string) (*ast.Program, error) {
+	expanded, err := macro.ExpandEval(src, evalSyntax)
+	if err != nil {
+		return nil, err
+	}
+	return parseKernel(expanded)
+}
+
+func parseKernel(src string) (*ast.Program, error) {
 	p := &Parser{lx: lexer.New(src)}
 	if err := p.next(); err != nil {
 		return nil, err
@@ -27,6 +50,30 @@ func Parse(src string) (*ast.Program, error) {
 		body = append(body, s)
 	}
 	return &ast.Program{Body: body}, nil
+}
+
+func evalSyntax(fnSrc, input string) (string, error) {
+	wrap := fmt.Sprintf("(%s)(%s, function(r) { __emit(r); halt(); });", fnSrc, strconv.Quote(input))
+	prog, err := parseKernel(wrap)
+	if err != nil {
+		return "", fmt.Errorf("syntax transformer: %w", err)
+	}
+	prog = desugar.Program(prog)
+	var captured string
+	vm := interp.New()
+	vm.Plugin(func(h *interp.Host) {
+		h.Def("__emit", func(args []interp.Value) interp.Thunk {
+			if len(args) > 0 {
+				captured = interp.AsStr(args[0])
+			}
+			k := args[len(args)-1]
+			return h.Cont(k, interp.Null{})
+		})
+	})
+	if err := vm.Run(prog); err != nil {
+		return "", fmt.Errorf("syntax transformer: %w", err)
+	}
+	return captured, nil
 }
 
 func (p *Parser) next() error {
@@ -82,8 +129,18 @@ func (p *Parser) stmt() (ast.Stmt, error) {
 			return nil, err
 		}
 		return &ast.ExprStmt{At: pos, X: x}, nil
-	case lexer.VAR:
+	case lexer.VAR, lexer.LET, lexer.CONST:
 		return p.varStmt()
+	case lexer.RETURN:
+		return p.returnStmt()
+	case lexer.IF:
+		return p.ifStmt()
+	case lexer.WHILE:
+		return p.whileStmt()
+	case lexer.FOR:
+		return p.forStmt()
+	case lexer.AWAIT:
+		return p.awaitStmt()
 	case lexer.LBRACE:
 		return p.block()
 	default:
@@ -91,6 +148,24 @@ func (p *Parser) stmt() (ast.Stmt, error) {
 			ident := p.tok
 			if err := p.next(); err != nil {
 				return nil, err
+			}
+			if p.tok.Kind == lexer.ARROW {
+				fn, err := p.finishArrow(ident.Pos, []string{ident.Lit})
+				if err != nil {
+					return nil, err
+				}
+				x, err := p.postfixOn(fn)
+				if err != nil {
+					return nil, err
+				}
+				x, err = p.pipeOn(x)
+				if err != nil {
+					return nil, err
+				}
+				if err := p.semi(); err != nil {
+					return nil, err
+				}
+				return &ast.ExprStmt{At: ident.Pos, X: x}, nil
 			}
 			x, err := p.postfixOn(&ast.Ident{At: ident.Pos, Name: ident.Lit})
 			if err != nil {
@@ -127,6 +202,182 @@ func (p *Parser) stmt() (ast.Stmt, error) {
 		}
 		return &ast.ExprStmt{At: e.Pos(), X: e}, nil
 	}
+}
+
+func (p *Parser) awaitStmt() (ast.Stmt, error) {
+	pos := p.tok.Pos
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	init, err := p.expr()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.semi(); err != nil {
+		return nil, err
+	}
+	return &ast.VarStmt{At: pos, Names: []string{"_"}, Bind: true, Init: init}, nil
+}
+
+func (p *Parser) ifStmt() (ast.Stmt, error) {
+	pos := p.tok.Pos
+	name := "if"
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	if err := p.expect(lexer.LPAREN); err != nil {
+		return nil, err
+	}
+	cond, err := p.expr()
+	if err != nil {
+		return nil, err
+	}
+	if p.tok.Kind == lexer.COMMA {
+		return p.finishKeywordCall(pos, name, cond)
+	}
+	if err := p.expect(lexer.RPAREN); err != nil {
+		return nil, err
+	}
+	then, err := p.stmt()
+	if err != nil {
+		return nil, err
+	}
+	var els ast.Stmt
+	if p.tok.Kind == lexer.ELSE {
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+		els, err = p.stmt()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &ast.IfStmt{At: pos, Cond: cond, Then: then, Else: els}, nil
+}
+
+func (p *Parser) whileStmt() (ast.Stmt, error) {
+	pos := p.tok.Pos
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	if err := p.expect(lexer.LPAREN); err != nil {
+		return nil, err
+	}
+	cond, err := p.expr()
+	if err != nil {
+		return nil, err
+	}
+	if p.tok.Kind == lexer.COMMA {
+		return p.finishKeywordCall(pos, "while", cond)
+	}
+	if err := p.expect(lexer.RPAREN); err != nil {
+		return nil, err
+	}
+	body, err := p.stmt()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.WhileStmt{At: pos, Cond: cond, Body: body}, nil
+}
+
+func (p *Parser) forStmt() (ast.Stmt, error) {
+	pos := p.tok.Pos
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	if err := p.expect(lexer.LPAREN); err != nil {
+		return nil, err
+	}
+	if p.tok.Kind == lexer.IDENT {
+		saved := p.mark()
+		each := p.tok.Lit
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+		if p.tok.Kind == lexer.OF {
+			if err := p.next(); err != nil {
+				return nil, err
+			}
+			iter, err := p.expr()
+			if err != nil {
+				return nil, err
+			}
+			if err := p.expect(lexer.RPAREN); err != nil {
+				return nil, err
+			}
+			body, err := p.stmt()
+			if err != nil {
+				return nil, err
+			}
+			return &ast.ForStmt{At: pos, Each: each, Iter: iter, Body: body}, nil
+		}
+		p.reset(saved)
+	}
+	var init ast.Stmt
+	if p.tok.Kind != lexer.SEMI {
+		var err error
+		init, err = p.stmt()
+		if err != nil {
+			return nil, err
+		}
+	} else if err := p.next(); err != nil {
+		return nil, err
+	}
+	var cond ast.Expr
+	if p.tok.Kind != lexer.SEMI {
+		var err error
+		cond, err = p.expr()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := p.expect(lexer.SEMI); err != nil {
+		return nil, err
+	}
+	var step ast.Stmt
+	if p.tok.Kind != lexer.RPAREN {
+		var err error
+		step, err = p.stmt()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := p.expect(lexer.RPAREN); err != nil {
+		return nil, err
+	}
+	body, err := p.stmt()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.ForStmt{At: pos, Init: init, Cond: cond, Step: step, Body: body}, nil
+}
+
+func (p *Parser) finishKeywordCall(pos int, name string, first ast.Expr) (ast.Stmt, error) {
+	args := []ast.Expr{first}
+	for p.tok.Kind == lexer.COMMA {
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+		if p.tok.Kind == lexer.RPAREN {
+			break
+		}
+		a, err := p.expr()
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, a)
+	}
+	if err := p.expect(lexer.RPAREN); err != nil {
+		return nil, err
+	}
+	if err := p.semi(); err != nil {
+		return nil, err
+	}
+	return &ast.ExprStmt{At: pos, X: &ast.CallExpr{
+		At:     pos,
+		Callee: &ast.Ident{At: pos, Name: name},
+		Args:   args,
+	}}, nil
 }
 
 func (p *Parser) fnRest() ([]string, []ast.Stmt, error) {
@@ -168,8 +419,30 @@ func (p *Parser) identList(stop lexer.Kind) ([]string, error) {
 	return params, nil
 }
 
+func (p *Parser) returnStmt() (ast.Stmt, error) {
+	pos := p.tok.Pos
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	if p.tok.Kind == lexer.SEMI || p.tok.Kind == lexer.RBRACE || p.tok.Kind == lexer.EOF {
+		if err := p.semi(); err != nil {
+			return nil, err
+		}
+		return &ast.ReturnStmt{At: pos}, nil
+	}
+	v, err := p.expr()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.semi(); err != nil {
+		return nil, err
+	}
+	return &ast.ReturnStmt{At: pos, Value: v}, nil
+}
+
 func (p *Parser) varStmt() (ast.Stmt, error) {
 	pos := p.tok.Pos
+	isConst := p.tok.Kind == lexer.CONST
 	if err := p.next(); err != nil {
 		return nil, err
 	}
@@ -205,14 +478,25 @@ func (p *Parser) varStmt() (ast.Stmt, error) {
 		if err := p.next(); err != nil {
 			return nil, err
 		}
+		if p.tok.Kind == lexer.AWAIT {
+			bind = true
+			if err := p.next(); err != nil {
+				return nil, err
+			}
+		}
+	case lexer.AWAIT:
+		bind = true
+		if err := p.next(); err != nil {
+			return nil, err
+		}
 	default:
-		return nil, fmt.Errorf("pos %d: expected = or <-", p.tok.Pos)
+		return nil, fmt.Errorf("pos %d: expected =, <-, or await", p.tok.Pos)
 	}
 	init, err := p.expr()
 	if err != nil {
 		return nil, err
 	}
-	st := &ast.VarStmt{At: pos, Names: names, Bind: bind, Init: init}
+	st := &ast.VarStmt{At: pos, Names: names, Bind: bind, Const: isConst, Init: init}
 	if bind && p.tok.Kind == lexer.ELSE {
 		if err := p.next(); err != nil {
 			return nil, err
@@ -519,6 +803,9 @@ func (p *Parser) primary() (ast.Expr, error) {
 		if err := p.next(); err != nil {
 			return nil, err
 		}
+		if p.tok.Kind == lexer.ARROW {
+			return p.finishArrow(t.Pos, []string{t.Lit})
+		}
 		return &ast.Ident{At: t.Pos, Name: t.Lit}, nil
 	case lexer.NUMBER:
 		v, err := strconv.ParseFloat(t.Lit, 64)
@@ -560,6 +847,20 @@ func (p *Parser) primary() (ast.Expr, error) {
 		}
 		return &ast.FnExpr{At: pos, Params: params, Body: body}, nil
 	case lexer.LPAREN:
+		saved := p.mark()
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+		params, ok := p.arrowParams()
+		if ok && p.tok.Kind == lexer.RPAREN {
+			if err := p.next(); err != nil {
+				return nil, err
+			}
+			if p.tok.Kind == lexer.ARROW {
+				return p.finishArrow(t.Pos, params)
+			}
+		}
+		p.reset(saved)
 		if err := p.next(); err != nil {
 			return nil, err
 		}
@@ -650,4 +951,49 @@ func (p *Parser) objectLit() (ast.Expr, error) {
 		return nil, err
 	}
 	return &ast.ObjectLit{At: pos, Keys: keys, Values: vals}, nil
+}
+
+func (p *Parser) arrowParams() ([]string, bool) {
+	if p.tok.Kind == lexer.RPAREN {
+		return nil, true
+	}
+	var params []string
+	for {
+		if p.tok.Kind != lexer.IDENT {
+			return nil, false
+		}
+		params = append(params, p.tok.Lit)
+		if err := p.next(); err != nil {
+			return nil, false
+		}
+		if p.tok.Kind == lexer.COMMA {
+			if err := p.next(); err != nil {
+				return nil, false
+			}
+			continue
+		}
+		break
+	}
+	return params, true
+}
+
+func (p *Parser) finishArrow(pos int, params []string) (ast.Expr, error) {
+	if err := p.expect(lexer.ARROW); err != nil {
+		return nil, err
+	}
+	if p.tok.Kind == lexer.LBRACE {
+		blk, err := p.block()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.FnExpr{At: pos, Params: params, Body: blk.(*ast.BlockStmt).Body}, nil
+	}
+	e, err := p.expr()
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := e.(*ast.CallExpr); ok {
+		return &ast.FnExpr{At: pos, Params: params, Body: []ast.Stmt{&ast.ExprStmt{At: e.Pos(), X: e}}}, nil
+	}
+	return &ast.FnExpr{At: pos, Params: params, Body: []ast.Stmt{&ast.ReturnStmt{At: pos, Value: e}}}, nil
 }

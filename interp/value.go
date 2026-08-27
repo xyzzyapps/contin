@@ -111,10 +111,11 @@ func (o *Object) Get(name string) Value {
 type Env struct {
 	parent *Env
 	vars   map[string]Value
+	frozen map[string]bool
 }
 
 func NewEnv(parent *Env) *Env {
-	return &Env{parent: parent, vars: map[string]Value{}}
+	return &Env{parent: parent, vars: map[string]Value{}, frozen: map[string]bool{}}
 }
 
 func (e *Env) Get(name string) (Value, bool) {
@@ -128,13 +129,37 @@ func (e *Env) Get(name string) (Value, bool) {
 
 func (e *Env) Set(name string, v Value) {
 	e.vars[name] = v
+	if e.frozen == nil {
+		e.frozen = map[string]bool{}
+	}
+	e.frozen[name] = false
+}
+
+func (e *Env) SetConst(name string, v Value) {
+	e.vars[name] = v
+	if e.frozen == nil {
+		e.frozen = map[string]bool{}
+	}
+	e.frozen[name] = true
 }
 
 func (e *Env) Assign(name string, v Value) bool {
 	for cur := e; cur != nil; cur = cur.parent {
 		if _, ok := cur.vars[name]; ok {
+			if cur.frozen[name] {
+				return false
+			}
 			cur.vars[name] = v
 			return true
+		}
+	}
+	return false
+}
+
+func (e *Env) Frozen(name string) bool {
+	for cur := e; cur != nil; cur = cur.parent {
+		if _, ok := cur.vars[name]; ok {
+			return cur.frozen[name]
 		}
 	}
 	return false

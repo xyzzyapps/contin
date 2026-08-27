@@ -34,6 +34,7 @@ type VarStmt struct {
 	At        int
 	Names     []string
 	Bind      bool
+	Const     bool
 	Init      Expr
 	ElseParam string
 	ElseBody  []Stmt
@@ -66,6 +67,46 @@ type AssignStmt struct {
 
 func (n *AssignStmt) Pos() int { return n.At }
 func (*AssignStmt) stmt()      {}
+
+type ReturnStmt struct {
+	At    int
+	Value Expr // nil means return;
+}
+
+func (n *ReturnStmt) Pos() int { return n.At }
+func (*ReturnStmt) stmt()      {}
+
+type IfStmt struct {
+	At   int
+	Cond Expr
+	Then Stmt
+	Else Stmt // nil if omitted
+}
+
+func (n *IfStmt) Pos() int { return n.At }
+func (*IfStmt) stmt()      {}
+
+type WhileStmt struct {
+	At   int
+	Cond Expr
+	Body Stmt
+}
+
+func (n *WhileStmt) Pos() int { return n.At }
+func (*WhileStmt) stmt()      {}
+
+type ForStmt struct {
+	At   int
+	Each string // for (x of iter)
+	Iter Expr
+	Init Stmt // c-style; may be nil
+	Cond Expr // nil → true
+	Step Stmt // may be nil
+	Body Stmt
+}
+
+func (n *ForStmt) Pos() int { return n.At }
+func (*ForStmt) stmt()      {}
 
 type Ident struct {
 	At   int

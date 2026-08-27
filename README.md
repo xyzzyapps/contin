@@ -5,7 +5,7 @@
 
 A small **continuation-passing** language. Functions do not return. Every result is handed to an extra argument — the continuation, usually called `k`.
 
-Think Scheme or Lua, with ES5-looking syntax (`function`, `var`, objects, lists) and **no call stack**. Control is data: you save, drop, or reuse `k`.
+Think Scheme or Lua, with JS-looking syntax (`function`/`fn`, `let`/`const`, arrows, objects, lists) and **no call stack**. Control is data: you save, drop, or reuse `k`.
 
 ## Install
 
@@ -54,26 +54,33 @@ desugars to `add(2, 3, function(x) { … })`.
 |---|---|
 | numbers, strings, `true`/`false`/`null` | literals |
 | `[1, 2]`, `{ name: "Ada" }` | lists and dicts |
-| `function(a, k) { k(a); }` | closures |
+| `function` / `fn` / `(a, b) => a + b` | closures |
+| `fn add(a, b) { return a + b; }` | implicit `k`; `return` is `k(…)` |
 | `f(x, k)` | tail call |
-| `var x = 1` | pure bind |
-| `var x <- f(a)` | CPS bind |
+| `var` / `let` / `const` | bind (`const` cannot be assigned) |
+| `let x = await f(a)` / `var x <- f(a)` | CPS bind (`await` = `<-`) |
+| `if (c) { } else { }` | desugars to `if` library |
+| `while (c) { }` / `for (x of xs)` / `for (;;)` | desugars to `while` / `foreach` |
 | `var x <- f(a) else (e) { … }` | success + failure continuations |
 | `a \|> f() \|> g()` | pipeline |
 | `x = x + 1` | assign |
 | `halt` | stop |
 
-Branching is a **library** function, not a keyword:
+`if` / `while` / `for` statements desugar to library functions. Call form still works:
 
 ```javascript
-if(n > 5, function() { print("big", halt); }, function() { print("small", halt); });
+if (n > 5) {
+    print("big", halt);
+} else {
+    print("small", halt);
+}
 ```
 
 ## Run examples
 
-All examples are numbered `01` … `55` in `examples/`.
+All examples are numbered `01` … `57` in `examples/`.
 
-Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` alias (`54`), canvas paint (`55`).
+Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` alias (`54`), canvas paint (`55`), JS statements (`56`), Sweet.js macros (`57`).
 
 `fn` is an alias of `function`.
 
@@ -95,17 +102,31 @@ All extra behavior is Go code registered on the interpreter host.
 | TUI | `style`, `style_print`, `join_horizontal`, `join_vertical` (lipgloss) |
 | Graphics | `ray_init`, `ray_loop`, `ray_text`, … (raylib, CGO) |
 | Audio | `audio_init`, `audio_beep`, `audio_tone`, … (miniaudio, CGO) |
-| DOM / canvas | `dom_by_id`, `dom_on`, `canvas_get_context`, `canvas_*` (GOOS=js WASM) |
+| DOM / canvas | `document.getElementById`, `addEventListener`, `fetch`, `setTimeout`, `requestAnimationFrame`, `canvas_*` (js/WASM). Pages should not `halt`. |
 
 ## WASM
 
 ```powershell
-./web/build.ps1
-# then serve the web/ folder, e.g.
+./web/build.ps1          # TinyGo → web/contin.wasm
 python -m http.server -d web 8080
 ```
 
-Open `http://localhost:8080` for the canvas paint app (`examples/55_paint.cont`). JS calls `continRun(source)`.
+Open `http://localhost:8080`. `continRun(source)` parses in WASM (macros expand inside Contin).
+
+Sweet.js-style **rule macros** are kernel:
+
+```javascript
+macro unless {
+  rule { ($cond:expr) { $body ... } } => {
+    if (!($cond)) { $body ... }
+  }
+}
+unless (ready) { print("wait", halt); }
+```
+
+```bash
+go run ./cmd/contin examples/57_macros.cont
+```
 
 ## Docs
 

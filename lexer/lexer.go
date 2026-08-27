@@ -15,7 +15,15 @@ const (
 	STRING
 	FUNCTION
 	VAR
+	LET
+	CONST
+	RETURN
+	IF
 	ELSE
+	WHILE
+	FOR
+	OF
+	AWAIT
 	TRUE
 	FALSE
 	NULL
@@ -30,6 +38,7 @@ const (
 	DOT
 	COLON
 	ASSIGN
+	ARROW
 	BIND
 	PIPE
 	PLUS
@@ -50,11 +59,12 @@ const (
 
 var kindNames = map[Kind]string{
 	EOF: "EOF", IDENT: "ident", NUMBER: "number", STRING: "string",
-	FUNCTION: "function", VAR: "var", ELSE: "else",
+	FUNCTION: "function", VAR: "var", LET: "let", CONST: "const", RETURN: "return",
+	IF: "if", ELSE: "else", WHILE: "while", FOR: "for", OF: "of", AWAIT: "await",
 	TRUE: "true", FALSE: "false", NULL: "null",
 	LPAREN: "(", RPAREN: ")", LBRACE: "{", RBRACE: "}",
 	LBRACK: "[", RBRACK: "]", COMMA: ",", SEMI: ";", DOT: ".", COLON: ":",
-	ASSIGN: "=", BIND: "<-", PIPE: "|>", PLUS: "+", MINUS: "-", STAR: "*",
+	ASSIGN: "=", ARROW: "=>", BIND: "<-", PIPE: "|>", PLUS: "+", MINUS: "-", STAR: "*",
 	SLASH: "/", PERCENT: "%", EQ: "==", NE: "!=", LT: "<", GT: ">",
 	LE: "<=", GE: ">=", NOT: "!", AND: "&&", OR: "||",
 }
@@ -76,7 +86,15 @@ var keywords = map[string]Kind{
 	"function": FUNCTION,
 	"fn":       FUNCTION,
 	"var":      VAR,
+	"let":      LET,
+	"const":    CONST,
+	"return":   RETURN,
+	"if":       IF,
 	"else":     ELSE,
+	"while":    WHILE,
+	"for":      FOR,
+	"of":       OF,
+	"await":    AWAIT,
 	"true":     TRUE,
 	"false":    FALSE,
 	"null":     NULL,
@@ -88,6 +106,9 @@ type Lexer struct {
 }
 
 func New(src string) *Lexer { return &Lexer{src: src} }
+
+func (l *Lexer) Tell() int  { return l.i }
+func (l *Lexer) Seek(i int) { l.i = i }
 
 func (l *Lexer) Next() (Token, error) {
 	l.skip()
@@ -181,14 +202,26 @@ func (l *Lexer) Next() (Token, error) {
 	}
 	if r == '=' {
 		if l.peek() == '=' {
+			if l.i+2 < len(l.src) && l.src[l.i+2] == '=' {
+				l.i += 3
+				return Token{EQ, "===", pos}, nil
+			}
 			l.i += 2
 			return Token{EQ, "==", pos}, nil
+		}
+		if l.peek() == '>' {
+			l.i += 2
+			return Token{ARROW, "=>", pos}, nil
 		}
 		l.i += w
 		return Token{ASSIGN, "=", pos}, nil
 	}
 	if r == '!' {
 		if l.peek() == '=' {
+			if l.i+2 < len(l.src) && l.src[l.i+2] == '=' {
+				l.i += 3
+				return Token{NE, "!==", pos}, nil
+			}
 			l.i += 2
 			return Token{NE, "!=", pos}, nil
 		}

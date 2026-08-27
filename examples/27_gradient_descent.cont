@@ -1,7 +1,7 @@
 // Minimize loss(x) = (x - 3)^2 with gradient descent.
 // The gradient comes from dual-number AD, not a hand-written derivative.
 
-function const(v, k) {
+function dconst(v, k) {
     k({ v: v, d: 0 });
 }
 
@@ -18,8 +18,8 @@ function dmul(a, b, k) {
 }
 
 function loss(x, k) {
-    var three <- const(3);
-    var nthree <- const(0 - 3);
+    var three <- dconst(3);
+    var nthree <- dconst(0 - 3);
     var d <- dadd(x, nthree);
     dmul(d, d, k);
 }

@@ -11,6 +11,7 @@ import (
 )
 
 var jsHandles []js.Value
+var jsPinned []js.Func // TinyGo GC would otherwise collect js.Func values
 
 func wrapJS(v js.Value) *interp.Object {
 	id := len(jsHandles)
@@ -161,7 +162,7 @@ func registerDOM(h *interp.Host) {
 		name := interp.AsStr(args[1])
 		handler := args[2]
 		k := args[len(args)-1]
-		el.Call("addEventListener", name, js.FuncOf(func(this js.Value, a []js.Value) any {
+		fn := js.FuncOf(func(this js.Value, a []js.Value) any {
 			ev := eventObj(a[0])
 			var t interp.Thunk
 			if cl, ok := handler.(*interp.Closure); ok && len(cl.Params) == 1 {
@@ -173,7 +174,9 @@ func registerDOM(h *interp.Host) {
 				js.Global().Get("console").Call("error", err.Error())
 			}
 			return nil
-		}))
+		})
+		jsPinned = append(jsPinned, fn)
+		el.Call("addEventListener", name, fn)
 		return h.Cont(k, interp.Null{})
 	})
 
@@ -302,4 +305,105 @@ func registerDOM(h *interp.Host) {
 		ctx.Call("fill")
 		return h.Cont(args[len(args)-1], interp.Null{})
 	})
+
+	alias := func(dst, src string) {
+		v, ok := h.Env.Get(src)
+		if ok {
+			h.Env.Set(dst, v)
+		}
+	}
+	alias("getElementById", "dom_by_id")
+	alias("addEventListener", "dom_on")
+	alias("getContext", "canvas_get_context")
+	if v, ok := h.Env.Get("getElementById"); ok {
+		h.Env.Set("document", interp.ObjOf(map[string]interp.Value{"getElementById": v}))
+	}
+
+	// Pages keep the JS event loop; halt must not freeze listeners.
+	h.Def("halt", func(args []interp.Value) interp.Thunk {
+		return nil
+	})
+
+	h.Def("setTimeout", func(args []interp.Value) interp.Thunk {
+		if len(args) < 3 {
+			return h.Fail(fmt.Errorf("setTimeout: fn, ms, k"))
+		}
+		fn, ms, k := args[0], args[1], args[len(args)-1]
+		n, _ := interp.AsNum(ms)
+		var wrapped js.Func
+		wrapped = js.FuncOf(func(this js.Value, a []js.Value) any {
+			t := applyJSHandler(h, fn, noop)
+			if err := vm.Pump(t); err != nil {
+				js.Global().Get("console").Call("error", err.Error())
+			}
+			return nil
+		})
+		jsPinned = append(jsPinned, wrapped)
+		js.Global().Call("setTimeout", wrapped, n)
+		return h.Cont(k, interp.Null{})
+	})
+
+	h.Def("requestAnimationFrame", func(args []interp.Value) interp.Thunk {
+		if len(args) < 2 {
+			return h.Fail(fmt.Errorf("requestAnimationFrame: fn, k"))
+		}
+		fn, k := args[0], args[len(args)-1]
+		var wrapped js.Func
+		wrapped = js.FuncOf(func(this js.Value, a []js.Value) any {
+			t := applyJSHandler(h, fn, noop)
+			if err := vm.Pump(t); err != nil {
+				js.Global().Get("console").Call("error", err.Error())
+			}
+			return nil
+		})
+		jsPinned = append(jsPinned, wrapped)
+		js.Global().Call("requestAnimationFrame", wrapped)
+		return h.Cont(k, interp.Null{})
+	})
+
+	h.Def("fetch", func(args []interp.Value) interp.Thunk {
+		if len(args) < 2 {
+			return h.Fail(fmt.Errorf("fetch: url, k"))
+		}
+		url := interp.AsStr(args[0])
+		k := args[len(args)-1]
+		prom := js.Global().Call("fetch", url)
+		prom.Call("then", js.FuncOf(func(this js.Value, a []js.Value) any {
+			if len(a) == 0 {
+				return nil
+			}
+			a[0].Call("text").Call("then", js.FuncOf(func(this js.Value, a []js.Value) any {
+				text := ""
+				if len(a) > 0 {
+					text = a[0].String()
+				}
+				if err := vm.Pump(h.Cont(k, interp.String(text))); err != nil {
+					js.Global().Get("console").Call("error", err.Error())
+				}
+				return nil
+			}))
+			return nil
+		}))
+		prom.Call("catch", js.FuncOf(func(this js.Value, a []js.Value) any {
+			msg := "fetch failed"
+			if len(a) > 0 {
+				msg = a[0].String()
+			}
+			if err := vm.Pump(h.Fail(fmt.Errorf("%s", msg))); err != nil {
+				js.Global().Get("console").Call("error", err.Error())
+			}
+			return nil
+		}))
+		return nil
+	})
+}
+
+func applyJSHandler(h *interp.Host, handler interp.Value, noop interp.Value) interp.Thunk {
+	if cl, ok := handler.(*interp.Closure); ok && len(cl.Params) == 0 {
+		return h.Apply(handler, []interp.Value{})
+	}
+	if cl, ok := handler.(*interp.Closure); ok && len(cl.Params) == 1 {
+		return h.Apply(handler, []interp.Value{noop})
+	}
+	return h.Apply(handler, []interp.Value{interp.Null{}, noop})
 }

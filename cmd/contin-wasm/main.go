@@ -32,8 +32,10 @@ func runSrc(src string) error {
 	return vm.Run(prog)
 }
 
+var continRunFn js.Func
+
 func main() {
-	js.Global().Set("continRun", js.FuncOf(func(this js.Value, args []js.Value) any {
+	continRunFn = js.FuncOf(func(this js.Value, args []js.Value) any {
 		if len(args) < 1 {
 			return "continRun(source)"
 		}
@@ -42,6 +44,7 @@ func main() {
 			return err.Error()
 		}
 		return nil
-	}))
-	select {}
+	})
+	js.Global().Set("continRun", continRunFn)
+	<-make(chan struct{})
 }

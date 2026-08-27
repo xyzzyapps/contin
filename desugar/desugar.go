@@ -29,6 +29,164 @@ func Program(p *ast.Program) *ast.Program {
 	return &ast.Program{Body: block(p.Body, nil)}
 }
 
+func sugarFn(params []string, body []ast.Stmt) ([]string, []ast.Stmt) {
+	if hasReturn(body) {
+		var kname string
+		params, kname = ensureK(params)
+		body = rewriteReturns(body, kname)
+	}
+	return params, block(body, nil)
+}
+
+func ensureK(params []string) ([]string, string) {
+	for _, p := range params {
+		if p == "k" {
+			return params, "k"
+		}
+	}
+	return append(append([]string{}, params...), "k"), "k"
+}
+
+func hasReturn(stmts []ast.Stmt) bool {
+	for _, s := range stmts {
+		switch n := s.(type) {
+		case *ast.ReturnStmt:
+			return true
+		case *ast.BlockStmt:
+			if hasReturn(n.Body) {
+				return true
+			}
+		case *ast.VarStmt:
+			if hasReturn(n.ElseBody) {
+				return true
+			}
+		case *ast.FnDecl:
+			// nested function owns its own returns
+		case *ast.IfStmt:
+			if hasReturn(flattenStmt(n.Then)) || hasReturn(flattenStmt(n.Else)) {
+				return true
+			}
+		case *ast.WhileStmt:
+			if hasReturn(flattenStmt(n.Body)) {
+				return true
+			}
+		case *ast.ForStmt:
+			if hasReturn(flattenStmt(n.Init)) || hasReturn(flattenStmt(n.Step)) || hasReturn(flattenStmt(n.Body)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func flattenStmt(s ast.Stmt) []ast.Stmt {
+	if s == nil {
+		return nil
+	}
+	if b, ok := s.(*ast.BlockStmt); ok {
+		return b.Body
+	}
+	return []ast.Stmt{s}
+}
+
+func rewriteReturns(stmts []ast.Stmt, kname string) []ast.Stmt {
+	var out []ast.Stmt
+	for _, s := range stmts {
+		switch n := s.(type) {
+		case *ast.ReturnStmt:
+			out = append(out, returnToStmts(n, kname)...)
+		case *ast.BlockStmt:
+			n.Body = rewriteReturns(n.Body, kname)
+			out = append(out, n)
+		case *ast.VarStmt:
+			if n.ElseBody != nil {
+				n.ElseBody = rewriteReturns(n.ElseBody, kname)
+			}
+			out = append(out, n)
+		case *ast.IfStmt:
+			n.Then = rewriteStmt(n.Then, kname)
+			n.Else = rewriteStmt(n.Else, kname)
+			out = append(out, n)
+		case *ast.WhileStmt:
+			n.Body = rewriteStmt(n.Body, kname)
+			out = append(out, n)
+		case *ast.ForStmt:
+			n.Init = rewriteStmt(n.Init, kname)
+			n.Step = rewriteStmt(n.Step, kname)
+			n.Body = rewriteStmt(n.Body, kname)
+			out = append(out, n)
+		default:
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func rewriteStmt(s ast.Stmt, kname string) ast.Stmt {
+	if s == nil {
+		return nil
+	}
+	rewritten := rewriteReturns([]ast.Stmt{s}, kname)
+	if len(rewritten) == 1 {
+		return rewritten[0]
+	}
+	return &ast.BlockStmt{Body: rewritten}
+}
+
+func armDone(body []ast.Stmt) bool {
+	if len(body) == 0 {
+		return false
+	}
+	switch n := body[len(body)-1].(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.ExprStmt:
+		c, ok := n.X.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		id, ok := c.Callee.(*ast.Ident)
+		return ok && id.Name == "k"
+	case *ast.IfStmt:
+		return armDone(flattenStmt(n.Then)) && n.Else != nil && armDone(flattenStmt(n.Else))
+	case *ast.BlockStmt:
+		return armDone(n.Body)
+	default:
+		return false
+	}
+}
+
+func returnToStmts(n *ast.ReturnStmt, kname string) []ast.Stmt {
+	at := n.At
+	if n.Value == nil {
+		return []ast.Stmt{stmtCall(&ast.CallExpr{
+			At:     at,
+			Callee: ident(at, kname),
+			Args:   []ast.Expr{&ast.NullLit{At: at}},
+		})}
+	}
+	switch v := n.Value.(type) {
+	case *ast.CallExpr:
+		args := make([]ast.Expr, len(v.Args)+1)
+		copy(args, v.Args)
+		args[len(v.Args)] = ident(at, kname)
+		return []ast.Stmt{stmtCall(&ast.CallExpr{At: v.At, Callee: v.Callee, Args: args})}
+	case *ast.PipeExpr:
+		tmp := fresh("r")
+		return lowerPipe(v, []string{tmp}, []ast.Stmt{stmtCall(&ast.CallExpr{
+			At:     at,
+			Callee: ident(at, kname),
+			Args:   []ast.Expr{ident(at, tmp)},
+		})}, "", nil)
+	default:
+		return []ast.Stmt{stmtCall(&ast.CallExpr{
+			At:     at,
+			Callee: ident(at, kname),
+			Args:   []ast.Expr{n.Value},
+		})}
+	}
+}
+
 func block(stmts []ast.Stmt, after []ast.Stmt) []ast.Stmt {
 	if len(stmts) == 0 {
 		return after
@@ -37,7 +195,7 @@ func block(stmts []ast.Stmt, after []ast.Stmt) []ast.Stmt {
 	rest := stmts[1:]
 	switch n := s.(type) {
 	case *ast.FnDecl:
-		n.Body = block(n.Body, nil)
+		n.Params, n.Body = sugarFn(n.Params, n.Body)
 		return append([]ast.Stmt{n}, block(rest, after)...)
 	case *ast.BlockStmt:
 		return block(append(append([]ast.Stmt{}, n.Body...), rest...), after)
@@ -51,6 +209,71 @@ func block(stmts []ast.Stmt, after []ast.Stmt) []ast.Stmt {
 		n.Place = lowerPure(n.Place)
 		n.Value = lowerPure(n.Value)
 		return append([]ast.Stmt{n}, block(rest, after)...)
+	case *ast.IfStmt:
+		thenFn := fn(n.At, nil, flattenStmt(n.Then))
+		elseBody := flattenStmt(n.Else)
+		elseFn := fn(n.At, nil, elseBody)
+		c := &ast.CallExpr{
+			At:     n.At,
+			Callee: ident(n.At, "if"),
+			Args:   []ast.Expr{n.Cond, thenFn, elseFn},
+		}
+		return block(append([]ast.Stmt{stmtCall(c)}, rest...), after)
+	case *ast.WhileStmt:
+		ck := fresh("ck")
+		test := fn(n.At, []string{ck}, []ast.Stmt{stmtCall(&ast.CallExpr{
+			At:     n.At,
+			Callee: ident(n.At, ck),
+			Args:   []ast.Expr{n.Cond},
+		})})
+		done := fresh("done")
+		bodyStmts := flattenStmt(n.Body)
+		doneCall := stmtCall(&ast.CallExpr{At: n.At, Callee: ident(n.At, done)})
+		var wrapped []ast.Stmt
+		if armDone(bodyStmts) {
+			wrapped = block(bodyStmts, nil)
+		} else {
+			wrapped = block(bodyStmts, []ast.Stmt{doneCall})
+		}
+		bodyFn := fn(n.At, []string{done}, wrapped)
+		c := &ast.CallExpr{
+			At:     n.At,
+			Callee: ident(n.At, "while"),
+			Args:   []ast.Expr{test, bodyFn},
+		}
+		return block(append([]ast.Stmt{stmtCall(c)}, rest...), after)
+	case *ast.ForStmt:
+		if n.Each != "" {
+			nxt := "next"
+			bodyStmts := flattenStmt(n.Body)
+			nextCall := stmtCall(&ast.CallExpr{At: n.At, Callee: ident(n.At, nxt)})
+			var wrapped []ast.Stmt
+			if armDone(bodyStmts) {
+				wrapped = block(bodyStmts, nil)
+			} else {
+				wrapped = block(bodyStmts, []ast.Stmt{nextCall})
+			}
+			bodyFn := fn(n.At, []string{n.Each, nxt}, wrapped)
+			c := &ast.CallExpr{
+				At:     n.At,
+				Callee: ident(n.At, "foreach"),
+				Args:   []ast.Expr{n.Iter, bodyFn},
+			}
+			return block(append([]ast.Stmt{stmtCall(c)}, rest...), after)
+		}
+		cond := n.Cond
+		if cond == nil {
+			cond = &ast.BoolLit{At: n.At, Value: true}
+		}
+		loopBody := flattenStmt(n.Body)
+		if n.Step != nil {
+			loopBody = append(append([]ast.Stmt{}, loopBody...), n.Step)
+		}
+		seq := []ast.Stmt{&ast.WhileStmt{At: n.At, Cond: cond, Body: &ast.BlockStmt{At: n.At, Body: loopBody}}}
+		if n.Init != nil {
+			seq = append([]ast.Stmt{n.Init}, seq...)
+		}
+		return block(append(seq, rest...), after)
 	case *ast.ExprStmt:
 		if c, ok := n.X.(*ast.CallExpr); ok {
 			if id, ok := c.Callee.(*ast.Ident); ok && id.Name == "if" && (len(rest) > 0 || len(after) > 0) {
@@ -84,7 +307,11 @@ func spliceRest(c *ast.CallExpr, tail []ast.Stmt) {
 
 func wrapIfArm(e ast.Expr, tail []ast.Stmt) ast.Expr {
 	if t, ok := e.(*ast.FnExpr); ok {
-		t.Body = block(t.Body, clone(tail))
+		if armDone(t.Body) {
+			t.Body = block(t.Body, nil)
+		} else {
+			t.Body = block(t.Body, clone(tail))
+		}
 		return t
 	}
 	cont := fn(e.Pos(), nil, block(nil, clone(tail)))
@@ -217,9 +444,9 @@ func opBuiltin(op string) string {
 		return "div"
 	case "%":
 		return "mod"
-	case "==":
+	case "==", "===":
 		return "eq"
-	case "!=":
+	case "!=", "!==":
 		return "ne"
 	case "<":
 		return "lt"
@@ -244,7 +471,7 @@ func lowerPure(e ast.Expr) ast.Expr {
 	}
 	switch n := e.(type) {
 	case *ast.FnExpr:
-		n.Body = block(n.Body, nil)
+		n.Params, n.Body = sugarFn(n.Params, n.Body)
 		return n
 	case *ast.ArrayLit:
 		for i, el := range n.Elems {

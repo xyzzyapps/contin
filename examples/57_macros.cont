@@ -1,0 +1,22 @@
+// Sweet.js-style rule macros — expanded by Contin before parse.
+macro unless {
+    rule { ($cond:expr) { $body ... } } => {
+        if (!($cond)) { $body ... }
+    }
+}
+
+macro def {
+    rule { $name:ident ($args ...) { $body ... } } => {
+        fn $name($args ...) { $body ... }
+    }
+}
+
+def add(a, b) {
+    return a + b;
+}
+
+let ready = false;
+let sum = await add(2, 3);
+unless (ready) {
+    print(sum, halt);
+}

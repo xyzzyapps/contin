@@ -20,6 +20,8 @@ func registerDOM(h *interp.Host) {
 		"canvas_get_context", "canvas_set", "canvas_fill_rect", "canvas_clear_rect",
 		"canvas_begin_path", "canvas_move_to", "canvas_line_to", "canvas_stroke",
 		"canvas_arc", "canvas_fill",
+		"getElementById", "addEventListener", "getContext",
+		"setTimeout", "requestAnimationFrame", "fetch",
 	} {
 		stub(n)
 	}

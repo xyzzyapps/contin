@@ -93,14 +93,22 @@ func (vm *VM) evalStmts(stmts []ast.Stmt, env *Env) Thunk {
 				return vm.fail(fmt.Errorf("tuple bind expected array"))
 			}
 			for i, name := range n.Names {
+				var el Value = Null{}
 				if i < len(arr.Elems) {
-					env.Set(name, arr.Elems[i])
+					el = arr.Elems[i]
+				}
+				if n.Const {
+					env.SetConst(name, el)
 				} else {
-					env.Set(name, Null{})
+					env.Set(name, el)
 				}
 			}
 		} else if len(n.Names) == 1 {
-			env.Set(n.Names[0], v)
+			if n.Const {
+				env.SetConst(n.Names[0], v)
+			} else {
+				env.Set(n.Names[0], v)
+			}
 		}
 		return func() Thunk { return vm.evalStmts(rest, env) }
 	case *ast.AssignStmt:
@@ -132,6 +140,9 @@ func (vm *VM) assignPlace(place ast.Expr, v Value, env *Env) error {
 	switch p := place.(type) {
 	case *ast.Ident:
 		if !env.Assign(p.Name, v) {
+			if _, ok := env.Get(p.Name); ok && env.Frozen(p.Name) {
+				return fmt.Errorf("assign to const %s", p.Name)
+			}
 			return fmt.Errorf("undefined: %s", p.Name)
 		}
 		return nil
@@ -329,10 +340,10 @@ func (vm *VM) evalPure(e ast.Expr, env *Env) (Value, error) {
 }
 
 func bin(op string, l, r Value) (Value, error) {
-	if op == "==" {
+	if op == "==" || op == "===" {
 		return Bool(eq(l, r)), nil
 	}
-	if op == "!=" {
+	if op == "!=" || op == "!==" {
 		return Bool(!eq(l, r)), nil
 	}
 	if op == "&&" {

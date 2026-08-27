@@ -1,7 +1,7 @@
 // Forward-mode automatic differentiation with dual numbers.
 // A dual { v, d } is value + derivative with respect to the seeded input.
 
-function const(v, k) {
+function dconst(v, k) {
     k({ v: v, d: 0 });
 }
 
@@ -20,10 +20,10 @@ function dmul(a, b, k) {
 // f(x) = x^2 + 3x + 1   f'(x) = 2x + 3
 function f(x, k) {
     var xx <- dmul(x, x);
-    var three <- const(3);
+    var three <- dconst(3);
     var t <- dmul(three, x);
     var s <- dadd(xx, t);
-    var one <- const(1);
+    var one <- dconst(1);
     dadd(s, one, k);
 }
 

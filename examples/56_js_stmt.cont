@@ -1,0 +1,33 @@
+fn add(a, b) {
+    return a + b;
+}
+
+fn max(a, b) {
+    if (a > b) {
+        return a;
+    }
+    return b;
+}
+
+let sum = await add(2, 3);
+let m = await max(10, 4);
+
+let n = 0;
+while (n < 3) {
+    n = n + 1;
+}
+
+let s = 0;
+for (x of [1, 2, 3]) {
+    s = s + x;
+}
+
+for (let i = 0; i < 4; i = i + 1) {
+    s = s + i;
+}
+
+if (sum === 5) {
+    console.log(sum, m, n, s, halt);
+} else {
+    console.log("nope", halt);
+}
