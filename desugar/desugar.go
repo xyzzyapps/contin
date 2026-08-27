@@ -62,6 +62,10 @@ func hasReturn(stmts []ast.Stmt) bool {
 			}
 		case *ast.FnDecl:
 			// nested function owns its own returns
+		case *ast.ExportStmt:
+			if hasReturn([]ast.Stmt{n.Inner}) {
+				return true
+			}
 		case *ast.IfStmt:
 			if hasReturn(flattenStmt(n.Then)) || hasReturn(flattenStmt(n.Else)) {
 				return true
@@ -114,6 +118,9 @@ func rewriteReturns(stmts []ast.Stmt, kname string) []ast.Stmt {
 			n.Init = rewriteStmt(n.Init, kname)
 			n.Step = rewriteStmt(n.Step, kname)
 			n.Body = rewriteStmt(n.Body, kname)
+			out = append(out, n)
+		case *ast.ExportStmt:
+			n.Inner = rewriteStmt(n.Inner, kname)
 			out = append(out, n)
 		default:
 			out = append(out, n)
@@ -196,6 +203,18 @@ func block(stmts []ast.Stmt, after []ast.Stmt) []ast.Stmt {
 	switch n := s.(type) {
 	case *ast.FnDecl:
 		n.Params, n.Body = sugarFn(n.Params, n.Body)
+		return append([]ast.Stmt{n}, block(rest, after)...)
+	case *ast.ExportStmt:
+		inner := block([]ast.Stmt{n.Inner}, nil)
+		if len(inner) == 0 {
+			return block(rest, after)
+		}
+		n.Inner = inner[0]
+		if len(inner) > 1 {
+			return append(append([]ast.Stmt{n}, inner[1:]...), block(rest, after)...)
+		}
+		return append([]ast.Stmt{n}, block(rest, after)...)
+	case *ast.ImportStmt:
 		return append([]ast.Stmt{n}, block(rest, after)...)
 	case *ast.BlockStmt:
 		return block(append(append([]ast.Stmt{}, n.Body...), rest...), after)

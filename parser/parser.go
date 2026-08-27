@@ -28,6 +28,16 @@ func (p *Parser) reset(s snap) {
 	p.tok = s.tok
 }
 
+func init() {
+	interp.DefaultCompile = func(src string) (*ast.Program, error) {
+		prog, err := Parse(src)
+		if err != nil {
+			return nil, err
+		}
+		return desugar.Program(prog), nil
+	}
+}
+
 func Parse(src string) (*ast.Program, error) {
 	expanded, err := macro.ExpandEval(src, evalSyntax)
 	if err != nil {
@@ -141,6 +151,10 @@ func (p *Parser) stmt() (ast.Stmt, error) {
 		return p.forStmt()
 	case lexer.AWAIT:
 		return p.awaitStmt()
+	case lexer.IMPORT:
+		return p.importStmt()
+	case lexer.EXPORT:
+		return p.exportStmt()
 	case lexer.LBRACE:
 		return p.block()
 	default:
@@ -217,6 +231,104 @@ func (p *Parser) awaitStmt() (ast.Stmt, error) {
 		return nil, err
 	}
 	return &ast.VarStmt{At: pos, Names: []string{"_"}, Bind: true, Init: init}, nil
+}
+
+func (p *Parser) importStmt() (ast.Stmt, error) {
+	pos := p.tok.Pos
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	st := &ast.ImportStmt{At: pos}
+	if p.tok.Kind == lexer.STRING {
+		st.Path = p.tok.Lit
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+		if p.tok.Kind == lexer.IDENT && p.tok.Lit == "as" {
+			if err := p.next(); err != nil {
+				return nil, err
+			}
+			if p.tok.Kind != lexer.IDENT {
+				return nil, fmt.Errorf("pos %d: expected name after as", p.tok.Pos)
+			}
+			st.Alias = p.tok.Lit
+			if err := p.next(); err != nil {
+				return nil, err
+			}
+		}
+		if err := p.semi(); err != nil {
+			return nil, err
+		}
+		return st, nil
+	}
+	if p.tok.Kind == lexer.STAR {
+		st.Star = true
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+		if p.tok.Kind != lexer.IDENT || p.tok.Lit != "as" {
+			return nil, fmt.Errorf("pos %d: expected as", p.tok.Pos)
+		}
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+		if p.tok.Kind != lexer.IDENT {
+			return nil, fmt.Errorf("pos %d: expected namespace name", p.tok.Pos)
+		}
+		st.Alias = p.tok.Lit
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+	} else if p.tok.Kind == lexer.LBRACE {
+		if err := p.next(); err != nil {
+			return nil, err
+		}
+		names, err := p.identList(lexer.RBRACE)
+		if err != nil {
+			return nil, err
+		}
+		st.Names = names
+		if err := p.expect(lexer.RBRACE); err != nil {
+			return nil, err
+		}
+	} else {
+		return nil, fmt.Errorf("pos %d: expected import path or { names }", p.tok.Pos)
+	}
+	if p.tok.Kind != lexer.IDENT || p.tok.Lit != "from" {
+		return nil, fmt.Errorf("pos %d: expected from", p.tok.Pos)
+	}
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	if p.tok.Kind != lexer.STRING {
+		return nil, fmt.Errorf("pos %d: expected module path string", p.tok.Pos)
+	}
+	st.Path = p.tok.Lit
+	st.FromOK = true
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	if err := p.semi(); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func (p *Parser) exportStmt() (ast.Stmt, error) {
+	pos := p.tok.Pos
+	if err := p.next(); err != nil {
+		return nil, err
+	}
+	switch p.tok.Kind {
+	case lexer.FUNCTION, lexer.VAR, lexer.LET, lexer.CONST:
+		inner, err := p.stmt()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.ExportStmt{At: pos, Inner: inner}, nil
+	default:
+		return nil, fmt.Errorf("pos %d: export requires fn/var/let/const", p.tok.Pos)
+	}
 }
 
 func (p *Parser) ifStmt() (ast.Stmt, error) {

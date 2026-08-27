@@ -61,6 +61,8 @@ desugars to `add(2, 3, function(x) { … })`.
 | `let x = await f(a)` / `var x <- f(a)` | CPS bind (`await` = `<-`) |
 | `if (c) { } else { }` | desugars to `if` library |
 | `while (c) { }` / `for (x of xs)` / `for (;;)` | desugars to `while` / `foreach` |
+| `import { add } from "./m.cont"` | load exports (also `import * as m`, `import "m.cont" as m`) |
+| `export fn` / `export let` | module exports |
 | `var x <- f(a) else (e) { … }` | success + failure continuations |
 | `a \|> f() \|> g()` | pipeline |
 | `x = x + 1` | assign |
@@ -80,7 +82,7 @@ if (n > 5) {
 
 All examples are numbered `01` … `57` in `examples/`.
 
-Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` alias (`54`), canvas paint (`55`), JS statements (`56`), Sweet.js macros (`57`).
+Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` alias (`54`), canvas paint (`55`), JS statements (`56`), Sweet.js macros (`57`), modules (`58`).
 
 `fn` is an alias of `function`.
 

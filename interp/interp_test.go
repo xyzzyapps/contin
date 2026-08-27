@@ -116,6 +116,13 @@ func TestConstAssign(t *testing.T) {
 	}
 }
 
+func TestImport(t *testing.T) {
+	got := runFile(t, "58_import.cont")
+	if strings.TrimSpace(got) != "5 2" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestSweetMacros(t *testing.T) {
 	got := runFile(t, "57_macros.cont")
 	if strings.TrimSpace(got) != "5" {
@@ -270,11 +277,30 @@ func TestMatch(t *testing.T) {
 
 func runFile(t *testing.T, name string) string {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join("..", "examples", name))
+	dir := filepath.Join("..", "examples")
+	src, err := os.ReadFile(filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return run(t, string(src))
+	return runDir(t, string(src), dir)
+}
+
+func runDir(t *testing.T, src, dir string) string {
+	t.Helper()
+	prog, err := parser.Parse(src)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	prog = desugar.Program(prog)
+	var buf bytes.Buffer
+	vm := interp.New()
+	vm.Out = &buf
+	vm.Dir = dir
+	lib.Install(vm)
+	if err := vm.Run(prog); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	return buf.String()
 }
 
 func TestSupervise(t *testing.T) {

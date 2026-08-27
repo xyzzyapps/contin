@@ -108,6 +108,26 @@ type ForStmt struct {
 func (n *ForStmt) Pos() int { return n.At }
 func (*ForStmt) stmt()      {}
 
+type ImportStmt struct {
+	At     int
+	Path   string
+	Names  []string // empty + !Alias + !Star → all exports
+	Alias  string   // import "p" as m  /  import * as m from "p"
+	Star   bool
+	FromOK bool // import { a } from "p"
+}
+
+func (n *ImportStmt) Pos() int { return n.At }
+func (*ImportStmt) stmt()      {}
+
+type ExportStmt struct {
+	At    int
+	Inner Stmt // FnDecl or VarStmt
+}
+
+func (n *ExportStmt) Pos() int { return n.At }
+func (*ExportStmt) stmt()      {}
+
 type Ident struct {
 	At   int
 	Name string

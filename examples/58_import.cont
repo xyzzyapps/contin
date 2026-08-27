@@ -1,0 +1,6 @@
+import { add, PI } from "./mod_math.cont";
+import * as math from "./mod_math.cont";
+
+let x = await add(PI, 2);
+let y = await math.add(1, 1);
+print(x, y, halt);

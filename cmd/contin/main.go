@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"contin/desugar"
 	"contin/interp"
@@ -16,18 +17,23 @@ func main() {
 		fmt.Fprintf(os.Stderr, "usage: contin <file.cont>\n")
 		os.Exit(2)
 	}
-	src, err := os.ReadFile(os.Args[1])
+	path := os.Args[1]
+	src, err := os.ReadFile(path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if err := run(string(src), os.Stdout); err != nil {
+	dir := filepath.Dir(path)
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	if err := run(string(src), dir, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(src string, out io.Writer) error {
+func run(src, dir string, out io.Writer) error {
 	prog, err := parser.Parse(src)
 	if err != nil {
 		return err
@@ -35,6 +41,7 @@ func run(src string, out io.Writer) error {
 	prog = desugar.Program(prog)
 	vm := interp.New()
 	vm.Out = out
+	vm.Dir = dir
 	lib.Install(vm)
 	return vm.Run(prog)
 }

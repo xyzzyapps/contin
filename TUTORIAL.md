@@ -241,6 +241,21 @@ hi
 
 See `examples/57_macros.cont`.
 
+## Modules
+
+```javascript
+// mod_math.cont
+export fn add(a, b) { return a + b; }
+export const PI = 3;
+
+// main
+import { add, PI } from "./mod_math.cont";
+import * as math from "./mod_math.cont";
+let x = await add(PI, 2);
+```
+
+Paths are relative to the file that contains the `import`. A module runs once; only `export`ed names are imported. `examples/58_import.cont`.
+
 ## What not to write
 
 ```javascript

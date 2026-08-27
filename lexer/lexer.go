@@ -24,6 +24,8 @@ const (
 	FOR
 	OF
 	AWAIT
+	IMPORT
+	EXPORT
 	TRUE
 	FALSE
 	NULL
@@ -61,6 +63,7 @@ var kindNames = map[Kind]string{
 	EOF: "EOF", IDENT: "ident", NUMBER: "number", STRING: "string",
 	FUNCTION: "function", VAR: "var", LET: "let", CONST: "const", RETURN: "return",
 	IF: "if", ELSE: "else", WHILE: "while", FOR: "for", OF: "of", AWAIT: "await",
+	IMPORT: "import", EXPORT: "export",
 	TRUE: "true", FALSE: "false", NULL: "null",
 	LPAREN: "(", RPAREN: ")", LBRACE: "{", RBRACE: "}",
 	LBRACK: "[", RBRACK: "]", COMMA: ",", SEMI: ";", DOT: ".", COLON: ":",
@@ -95,6 +98,8 @@ var keywords = map[string]Kind{
 	"for":      FOR,
 	"of":       OF,
 	"await":    AWAIT,
+	"import":   IMPORT,
+	"export":   EXPORT,
 	"true":     TRUE,
 	"false":    FALSE,
 	"null":     NULL,

@@ -7,14 +7,14 @@ For language implementers, FFI authors, and coding agents. End users should star
 1. **No returns.** A Contin function never produces a Go/C-style return value. The last parameter (by convention `k`) is a closure. Delivering a result means **calling** `k`.
 2. **Every Contin-to-Contin call is a tail call.** The interpreter trampolines thunks so language recursion does not grow the Go stack.
 3. **Activation records are heap closures.** Unused continuations are garbage.
-4. **Syntax is tiny.** Control flow beyond application is a library. Statement `if`/`while`/`for` desugar to that library. Keywords: `function`/`fn`, `var`/`let`/`const`, `return`, `if`, `else`, `while`, `for`, `of`, `await`, `true`, `false`, `null`.
+4. **Syntax is tiny.** Control flow beyond application is a library. Statement `if`/`while`/`for` desugar to that library. Keywords: `function`/`fn`, `var`/`let`/`const`, `return`, `if`, `else`, `while`, `for`, `of`, `await`, `import`, `export`, `true`, `false`, `null`.
 5. **FFI is continuation-shaped.** A Go builtin takes `args []Value` whose **last** element is usually a continuation. It must eventually `Host.Apply` / `Host.Cont` that continuation (or `halt` / `Fail`).
 
 ## 2. Kernel syntax
 
 ```
 program     := stmt*
-stmt        := fndecl | varstmt | assign | return | ifstmt | whilestmt | forstmt | awaitstmt | block | exprstmt
+stmt        := fndecl | varstmt | assign | return | ifstmt | whilestmt | forstmt | awaitstmt | import | export | block | exprstmt
 fndecl      := ("function" | "fn") ident "(" idents ")" block
 varstmt     := ("var" | "let" | "const") (ident | "(" idents ")") ("=" | "<-" | "=" "await" | "await") expr [ "else" "(" ident ")" stmt ]
 return      := "return" [ expr ]
@@ -23,6 +23,10 @@ whilestmt   := "while" "(" expr ")" stmt
 forstmt     := "for" "(" ident "of" expr ")" stmt
              | "for" "(" [stmt] expr? ";" [stmt] ")" stmt
 awaitstmt   := "await" expr
+import      := "import" string [ "as" ident ]
+             | "import" "{" idents "}" "from" string
+             | "import" "*" "as" ident "from" string
+export      := "export" (fndecl | varstmt)
 assign      := (ident | member | index) "=" expr
 block       := "{" stmt* "}"
 exprstmt    := expr
@@ -111,6 +115,20 @@ macro <name> {
 - Procedural: `syntax name = function (ctx, k) { k("contin source…"); };` — compile-time Contin; `ctx` is the argument text; `k` receives replacement source
 
 `macro` is not a runtime form. After expansion, the program is ordinary Contin.
+
+### 2.3 Modules
+
+Resolved at run time relative to the importing file (`VM.Dir`). Each file is loaded once; its top-level runs in a fresh prelude environment. Only `export`ed names are visible to importers.
+
+```
+export fn add(a, b) { return a + b; }
+import { add } from "./mod.cont";
+import * as m from "./mod.cont";
+import "./mod.cont";              // bind all exports
+import "./mod.cont" as m;         // namespace object
+```
+
+Cycles are an error. Imported closures keep the module environment. Do not `halt` in a module body.
 
 **Falling off a function** with `return` threads preceding calls as non-tail, so
 

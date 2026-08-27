@@ -109,13 +109,14 @@ func (o *Object) Get(name string) Value {
 }
 
 type Env struct {
-	parent *Env
-	vars   map[string]Value
-	frozen map[string]bool
+	parent   *Env
+	vars     map[string]Value
+	frozen   map[string]bool
+	exported map[string]bool
 }
 
 func NewEnv(parent *Env) *Env {
-	return &Env{parent: parent, vars: map[string]Value{}, frozen: map[string]bool{}}
+	return &Env{parent: parent, vars: map[string]Value{}, frozen: map[string]bool{}, exported: map[string]bool{}}
 }
 
 func (e *Env) Get(name string) (Value, bool) {
@@ -133,6 +134,13 @@ func (e *Env) Set(name string, v Value) {
 		e.frozen = map[string]bool{}
 	}
 	e.frozen[name] = false
+}
+
+func (e *Env) MarkExport(name string) {
+	if e.exported == nil {
+		e.exported = map[string]bool{}
+	}
+	e.exported[name] = true
 }
 
 func (e *Env) SetConst(name string, v Value) {

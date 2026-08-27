@@ -5,6 +5,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"path/filepath"
 
 	"contin/ast"
 )
@@ -15,6 +16,9 @@ type Thunk func() Thunk
 
 type VM struct {
 	Out       io.Writer
+	Dir       string // directory of the current file; used to resolve import paths
+	Compile   func(src string) (*ast.Program, error)
+	ReadFile  func(path string) ([]byte, error)
 	halted    bool
 	err       error
 	handlers  []map[string]Value
@@ -25,10 +29,25 @@ type VM struct {
 	plugins   []func(*Host)
 	defers    []func()
 	ready     []Thunk
+	modules   map[string]*Module
+	loading   map[string]bool
+}
+
+// DefaultCompile is set by package parser so import can re-enter the compiler.
+var DefaultCompile func(src string) (*ast.Program, error)
+
+type Module struct {
+	Exports map[string]Value
 }
 
 func New() *VM {
-	return &VM{Out: os.Stdout, states: map[string]*Object{}}
+	return &VM{
+		Out:      os.Stdout,
+		states:   map[string]*Object{},
+		modules:  map[string]*Module{},
+		loading:  map[string]bool{},
+		ReadFile: os.ReadFile,
+	}
 }
 
 // Plugin registers a Go FFI library. It runs after the core prelude.
@@ -122,6 +141,10 @@ func (vm *VM) evalStmts(stmts []ast.Stmt, env *Env) Thunk {
 		return func() Thunk { return vm.evalStmts(rest, env) }
 	case *ast.BlockStmt:
 		return func() Thunk { return vm.evalStmts(append(n.Body, rest...), env) }
+	case *ast.ImportStmt:
+		return vm.evalImport(n, rest, env)
+	case *ast.ExportStmt:
+		return vm.evalExport(n, rest, env)
 	case *ast.ExprStmt:
 		if call, ok := n.X.(*ast.CallExpr); ok && len(rest) == 0 {
 			return vm.applyCall(call, env)
@@ -565,4 +588,157 @@ func prelude(vm *VM) *Env {
 	}})
 
 	return env
+}
+
+func (vm *VM) evalExport(n *ast.ExportStmt, rest []ast.Stmt, env *Env) Thunk {
+	switch d := n.Inner.(type) {
+	case *ast.FnDecl:
+		cl := &Closure{Params: d.Params, Body: d.Body, Env: env}
+		env.Set(d.Name, cl)
+		env.MarkExport(d.Name)
+		return func() Thunk { return vm.evalStmts(rest, env) }
+	case *ast.VarStmt:
+		v, err := vm.evalPure(d.Init, env)
+		if err != nil {
+			return vm.fail(err)
+		}
+		if len(d.Names) == 1 {
+			if d.Const {
+				env.SetConst(d.Names[0], v)
+			} else {
+				env.Set(d.Names[0], v)
+			}
+			env.MarkExport(d.Names[0])
+		} else {
+			arr, ok := v.(*Array)
+			if !ok {
+				return vm.fail(fmt.Errorf("tuple bind expected array"))
+			}
+			for i, name := range d.Names {
+				var el Value = Null{}
+				if i < len(arr.Elems) {
+					el = arr.Elems[i]
+				}
+				if d.Const {
+					env.SetConst(name, el)
+				} else {
+					env.Set(name, el)
+				}
+				env.MarkExport(name)
+			}
+		}
+		return func() Thunk { return vm.evalStmts(rest, env) }
+	default:
+		return vm.evalStmts(append([]ast.Stmt{n.Inner}, rest...), env)
+	}
+}
+
+func (vm *VM) evalImport(n *ast.ImportStmt, rest []ast.Stmt, env *Env) Thunk {
+	mod, err := vm.loadModule(n.Path)
+	if err != nil {
+		return vm.fail(err)
+	}
+	if n.Alias != "" {
+		fields := map[string]Value{}
+		for k, v := range mod.Exports {
+			fields[k] = v
+		}
+		env.Set(n.Alias, &Object{Fields: fields})
+		return func() Thunk { return vm.evalStmts(rest, env) }
+	}
+	names := n.Names
+	if len(names) == 0 {
+		for k := range mod.Exports {
+			names = append(names, k)
+		}
+	}
+	for _, name := range names {
+		v, ok := mod.Exports[name]
+		if !ok {
+			return vm.fail(fmt.Errorf("import: %s has no export %s", n.Path, name))
+		}
+		env.Set(name, v)
+	}
+	return func() Thunk { return vm.evalStmts(rest, env) }
+}
+
+func (vm *VM) loadModule(spec string) (*Module, error) {
+	abs, err := vm.resolve(spec)
+	if err != nil {
+		return nil, err
+	}
+	if m, ok := vm.modules[abs]; ok {
+		if vm.loading[abs] {
+			return nil, fmt.Errorf("import cycle: %s", spec)
+		}
+		return m, nil
+	}
+	read := vm.ReadFile
+	if read == nil {
+		read = os.ReadFile
+	}
+	src, err := read(abs)
+	if err != nil {
+		return nil, err
+	}
+	comp := vm.Compile
+	if comp == nil {
+		comp = DefaultCompile
+	}
+	if comp == nil {
+		return nil, fmt.Errorf("import: compiler not registered")
+	}
+	prog, err := comp(string(src))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", spec, err)
+	}
+	vm.modules[abs] = &Module{Exports: map[string]Value{}}
+	vm.loading[abs] = true
+	oldDir := vm.Dir
+	vm.Dir = filepath.Dir(abs)
+	env := prelude(vm)
+	h := &Host{VM: vm, Env: env}
+	for _, p := range vm.plugins {
+		p(h)
+	}
+	if err := vm.Pump(vm.evalStmts(prog.Body, env)); err != nil {
+		vm.Dir = oldDir
+		delete(vm.loading, abs)
+		delete(vm.modules, abs)
+		return nil, err
+	}
+	vm.Dir = oldDir
+	delete(vm.loading, abs)
+	ex := map[string]Value{}
+	for name := range env.exported {
+		if v, ok := env.Get(name); ok {
+			ex[name] = v
+		}
+	}
+	m := &Module{Exports: ex}
+	vm.modules[abs] = m
+	return m, nil
+}
+
+func (vm *VM) resolve(spec string) (string, error) {
+	dir := vm.Dir
+	if dir == "" {
+		dir = "."
+	}
+	p := spec
+	if !filepath.IsAbs(spec) {
+		p = filepath.Join(dir, spec)
+	}
+	p = filepath.Clean(p)
+	read := vm.ReadFile
+	if read == nil {
+		read = os.ReadFile
+	}
+	if _, err := read(p); err != nil {
+		return "", fmt.Errorf("import %q: %w", spec, err)
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs, nil
+	}
+	return p, nil
 }
