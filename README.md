@@ -5,7 +5,7 @@
 
 A small **continuation-passing** language. Functions do not return. Every result is handed to an extra argument — the continuation, usually called `k`.
 
-Think Scheme or Lua, with JS-looking syntax (`function`/`fn`, `let`/`const`, arrows, objects, lists) and **no call stack**. Control is data: you save, drop, or reuse `k`.
+Think Scheme or Lua, with JS-looking syntax (`function`, `var`, objects, lists, plus prelude macros `fn`/`let`/`=>`) and **no call stack**. Control is data: you save, drop, or reuse `k`.
 
 ## Install
 
@@ -48,25 +48,38 @@ print(x, halt);
 
 desugars to `add(2, 3, function(x) { … })`.
 
-## Language kernel
+## Language kernel (compiler)
 
 | You write | Meaning |
 |---|---|
 | numbers, strings, `true`/`false`/`null` | literals |
 | `[1, 2]`, `{ name: "Ada" }` | lists and dicts |
-| `function` / `fn` / `(a, b) => a + b` | closures |
-| `fn add(a, b) { return a + b; }` | implicit `k`; `return` is `k(…)` |
+| `function(a, k) { k(a); }` | closures |
 | `f(x, k)` | tail call |
-| `var` / `let` / `const` | bind (`const` cannot be assigned) |
-| `let x = await f(a)` / `var x <- f(a)` | CPS bind (`await` = `<-`) |
+| `var` / `const` | bind (`const` cannot be assigned) |
+| `var x <- f(a)` | CPS bind |
+| `var x <- f(a) else (e) { … }` | success + failure continuations |
+| `return x` | `k(x)`; desugar adds `k` if missing |
 | `if (c) { } else { }` | desugars to `if` library |
 | `while (c) { }` / `for (x of xs)` / `for (;;)` | desugars to `while` / `foreach` |
 | `import { add } from "./m.cont"` | load exports (also `import * as m`, `import "m.cont" as m`) |
-| `export fn` / `export let` | module exports |
-| `var x <- f(a) else (e) { … }` | success + failure continuations |
+| `export function` / `export var` / `export const` | module exports |
 | `a \|> f() \|> g()` | pipeline |
 | `x = x + 1` | assign |
-| `halt` | stop |
+| `halt` | stop (CLI; WASM `halt` does not freeze the page) |
+
+## Prelude macros (not in the parser)
+
+Defined in `macro/prelude.cont`. They expand **to kernel CPS** before parse:
+
+| You write | Expands to |
+|---|---|
+| `fn add(a, b) { … }` | `function add(a, b) { … }` |
+| `let x = await f(a)` | `var x <- f(a)` |
+| `let x = 1` | `var x = 1` |
+| `await f(a)` | `f(a)` (non-tail desugar supplies `k`) |
+| `a === b` / `!==` | `a == b` / `!=` |
+| `(a, b) => a + b` | `function(a, b) { return a + b; }` |
 
 `if` / `while` / `for` statements desugar to library functions. Call form still works:
 
@@ -80,11 +93,9 @@ if (n > 5) {
 
 ## Run examples
 
-All examples are numbered `01` … `57` in `examples/`.
+All examples are numbered `01` … `58` in `examples/` (`mod_math.cont` is the import target for `58`).
 
-Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` alias (`54`), canvas paint (`55`), JS statements (`56`), Sweet.js macros (`57`), modules (`58`).
-
-`fn` is an alias of `function`.
+Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` (`54`), canvas paint (`55`), JS statements (`56`), macros (`57`), modules (`58`).
 
 ```bash
 go run ./cmd/contin examples/08_recursion.cont
@@ -115,9 +126,7 @@ python -m http.server -d web 8080
 
 Open `http://localhost:8080`. `continRun(source)` parses in WASM (macros expand inside Contin).
 
-Sweet.js-style **rule macros** are kernel. `fn`, `let`, `await`, `===`/`!==`, and `=>` are **only** macros (`macro/prelude.cont`) and expand to kernel CPS (`function`, `var`, `<-`). `if`/`while`/`for`/`return`/`<-` are **only** in the compiler.
-
-User macros:
+User macros (same expander as the prelude):
 
 ```javascript
 macro unless {

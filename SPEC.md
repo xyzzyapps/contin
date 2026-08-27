@@ -82,11 +82,9 @@ If a function body contains `return`, and no parameter is named `k`, desugar app
 - `return x;` (pure) → `k(x)`
 - `return f(a);` → `f(a, k)`
 
-`(a, b) => a + b` is `function(a, b, k) { k(a + b); }`.  
-`(x) => f(x)` is `function(x) { f(x); }` (call body, no extra `k`).
+Arrows, `fn`, `let`, `await`, and `===` are **not** parsed here; see §2.2. After expansion, `(a, b) => a + b` is `function(a, b) { return a + b; }`, then implicit `k` makes `function(a, b, k) { k(a + b); }`. `(x) => f(x)` is `function(x) { return f(x); }` → `function(x, k) { f(x, k); }`.
 
-`let` is `var`. `const` is `var` that rejects later assign. `===` / `!==` are `==` / `!=`.  
-`await` is `<-`. `let x = await f(a)` is `let x <- f(a)`.
+`const` is `var` that rejects later assign.
 
 **`if` / `while` / `for` statements** desugar to the `if`, `while`, and `foreach` host functions. `if (c) { … } else { … }` still uses zero-arg arm closures; rest-splicing skips an arm whose last statement is `return` / `k(…)`.  
 `while (c) { body }` → `while(function(ck){ ck(c); }, function(done){ body; done(); }, k)`.  
@@ -108,10 +106,12 @@ macro <name> {
 
 - `$name` — one token or a delimited group
 - `$name:ident` / `$name:lit` / `$name:expr`
-- `$name ...` — zero or more of the preceding pattern
+- `$name ...` — zero or more of the preceding pattern (comma skipped between `$name:ident ...`)
 - `syntax` is an alias of `macro`; `case` of `rule`; `#{ … }` is the same as `{ … }` after `=>`
+- `operator === left { rule { $r:expr } => { $left == $r } }` — infix; `$left` is the left operand. Chained `===` is left-associative (`(a==b)==c`). `=>` is rewritten in the expander (not a user `operator`).
 - Introduced `let`/`var`/`const`/`fn` names in a template are **hygienic** (renamed so they do not capture or collide with the use site)
 - Procedural: `syntax name = function (ctx, k) { k("contin source…"); };` — compile-time Contin; `ctx` is the argument text; `k` receives replacement source
+- `takeExpr` stops at `else`, so `let x = await f() else (e) { … }` keeps the kernel `else` clause
 
 **Prelude** (`macro/prelude.cont`) is the only implementation of `fn`, `let`, `await`, `===` / `!==`, and `=>`. They expand to kernel CPS (`function`, `var`, `<-`, `==`, library calls). The parser does not accept those forms. `if` / `while` / `for` / `return` / implicit `k` / `<-` rest-splicing are compiler-only.
 
@@ -202,7 +202,8 @@ Always present, no plugin required:
 
 ```
 h.Def("name", func(args []interp.Value) interp.Thunk)
-h.Cont(k, v)           // apply k to one value
+h.Cont(k, v)           // apply k to one value; 0-param closures ignore v
+h.VM.Pump(t)           // trampoline; DOM events re-enter here
 h.Apply(fn, args)      // apply closure or builtin
 h.Fail(err)            // abort process
 h.Enqueue / Dequeue    // fiber ready queue
@@ -219,6 +220,7 @@ Helpers: `AsNum`, `AsStr`, `AsObj`, `AsArr`, `ObjOf`, `ArrOf`, `SplitK` (splits 
 3. Do not grow the Go stack with Contin-level recursion; return a `Thunk`.
 4. Dual-bind libraries (`divide`, `verify_*`) take `(…, ok, err)` when `else` is used.
 5. CGO libraries (`ray_*`, `audio_*`) must exist as stubs when `CGO_ENABLED=0`.
+6. `js && wasm` stubs lipgloss; TinyGo builds omit CGO media. Register DOM only for that target.
 
 Register from `lib.Install` via `vm.Plugin`.
 
@@ -289,14 +291,15 @@ Event objects: `offsetX`, `offsetY`, `button`, `dataColor`, `dataSize`, `id`. Ho
 
 ## 8. Errors
 
-Host `Fail` sets `vm.err` and `halted`. Undefined identifier, call in value position, non-function apply, arity mismatch on **closures** (not builtins) are errors.
+Host `Fail` sets `vm.err` and `halted`. Undefined identifier, call in value position, non-function apply, arity mismatch on **closures** (not builtins) are errors. `halt` inside an imported module is an import error (`module called halt`). Import cycles error.
 
 ## 9. Agent checklist
 
 When generating Contin:
 
-- Every user function that “returns” must take `k` and call it.
-- Use `var x <- f(…)` instead of `var x = f(…)` when `f` is effectful.
-- `if (c) { … } else { … }` is fine; `if(c, thenFn, elseFn)` still works.
-- CLI programs end with `halt`. Browser/WASM programs omit `halt` so the page keeps receiving events.
-- Do not invent keywords. New control = new FFI `h.Def`.
+- Every user function that “returns” must take `k` and call it, or use `return` (desugar adds `k`).
+- Use `var x <- f(…)` or `let x = await f(…)` when `f` is effectful — never `var x = f(…)`.
+- `if (c) { … } else { … }` is the statement form (compiler). `if(c, thenFn, elseFn)` is the library call.
+- CLI programs end with `halt`. Browser/WASM programs omit `halt`. Do not `halt` in a module body.
+- Do not invent **kernel** keywords. New syntax = prelude/`macro`; new effects = FFI `h.Def`.
+- `fn`/`let`/`await`/`=>`/`===` exist only after macro expansion; do not rely on the parser accepting them unexpanded.

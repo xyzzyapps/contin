@@ -40,7 +40,7 @@ let user = { name: "Ada", id: 1 };
 console.log(user.name, xs[0], halt);
 ```
 
-`let` is `var`. `const` cannot be assigned later. `===` / `!==` are `==` / `!=`.
+`let` is a prelude macro for `var`. `const` is kernel and cannot be assigned later. `===` / `!==` are macros for `==` / `!=`.
 
 `let x = …` is only for **pure** expressions (no calls). A call needs `await` / `<-`.
 
@@ -68,8 +68,8 @@ add(2, 3, (sum) => {
 });
 ```
 
-`(a, b) => a + b` becomes `function(a, b, k) { k(a + b); }`.  
-`(x) => f(x)` stays `function(x) { f(x); }` (the body is already a call).
+`(a, b) => a + b` expands to `function(a, b) { return a + b; }` (then implicit `k`).  
+`(x) => f(x)` expands to `function(x) { return f(x); }` → `f(x, k)`.
 
 ## Statements: `if` / `while` / `for`
 
@@ -228,7 +228,7 @@ def add(a, b) { return a + b; }
 unless (done) { print(await add(1, 2), halt); }
 ```
 
-`$x` — one token or a `(…)` / `{…}` group. `$x:ident` / `:lit` / `:expr`. `$x ...` — repetition. First matching rule wins. Bindings the template introduces (`let t = …`) are hygienic.
+`$x` — one token or a `(…)` / `{…}` group. `$x:ident` / `:lit` / `:expr`. `$x ...` — repetition. First matching rule wins. Bindings the template introduces (`var t = …`) are hygienic. Infix: `operator === left { rule { $r:expr } => { $left == $r } }`.
 
 Procedural transformer (compile-time Contin, like Sweet.js `syntax m = function (ctx) {…}`):
 
@@ -266,5 +266,6 @@ let x = add(1, 2);     // illegal: call in value position — use await
 
 ## Next
 
-- Numbered files `examples/01_hello.cont` … `examples/56_js_stmt.cont`
+- Numbered files `examples/01_hello.cont` … `examples/58_import.cont`
 - Grammar and FFI: `SPEC.md`
+- Kernel vs macros: `fn`/`let`/`await`/`=>`/`===` are prelude-only; `if`/`while`/`for`/`return`/`<-` are compiler-only

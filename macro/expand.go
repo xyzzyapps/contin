@@ -923,7 +923,8 @@ func rewriteArrows(toks []tok) []tok {
 	for i < len(toks) {
 		if toks[i].kind == "OP" && toks[i].lit == "=>" {
 			head, left := splitLeft(out)
-			out = head
+			left = cloneToks(left)
+			out = append([]tok{}, head...)
 			params := paramsFromLeft(left)
 			i++
 			var body []tok
@@ -979,7 +980,7 @@ func rewriteOpsOnce(toks []tok, ops map[string]*macdef) ([]tok, bool) {
 				head, left := splitLeft(out)
 				if len(left) > 0 {
 					e := newEnv()
-					e.bind["left"] = left
+					e.bind["left"] = cloneToks(left)
 					opLit := toks[i].lit
 					right, rnext, rok := takeExprStop(toks, i+1, func(t tok, depth int, first bool) bool {
 						if exprStop(t, depth, first) {
@@ -994,8 +995,9 @@ func rewriteOpsOnce(toks []tok, ops map[string]*macdef) ([]tok, bool) {
 					})
 					if rok && len(def.rules[0].pattern) == 1 && def.rules[0].pattern[0].kind == "PVAR" {
 						pv := def.rules[0].pattern[0]
-						e.bind[pv.lit] = right
-						out = head
+						e.bind[pv.lit] = cloneToks(right)
+						e.bind["left"] = cloneToks(left)
+						out = append([]tok{}, head...)
 						out = append(out, subst(def.rules[0].template, e)...)
 						i = rnext
 						did = true
@@ -1003,7 +1005,7 @@ func rewriteOpsOnce(toks []tok, ops map[string]*macdef) ([]tok, bool) {
 					}
 					ne, next, ok := matchPatAt(def.rules[0].pattern, 0, toks, i+1, e)
 					if ok {
-						out = head
+						out = append([]tok{}, head...)
 						out = append(out, subst(def.rules[0].template, ne)...)
 						i = next
 						did = true

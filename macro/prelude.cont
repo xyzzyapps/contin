@@ -5,9 +5,6 @@ macro fn {
     rule { $name:ident ($a ...) { $b ... } } => {
         function $name($a ...) { $b ... }
     }
-    rule { ($a ...) { $b ... } } => {
-        function ($a ...) { $b ... }
-    }
 }
 
 macro let {

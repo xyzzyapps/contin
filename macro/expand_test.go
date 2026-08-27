@@ -145,6 +145,39 @@ func TestNoMacro(t *testing.T) {
 	}
 }
 
+func TestArrowInCallWithString(t *testing.T) {
+	src := `addEventListener(canvas, "mousedown", (ev, k) => { drawing = true; return; });`
+	toks, err := tokenize(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	macros := map[string]*macdef{}
+	ops := map[string]*macdef{}
+	pre, _ := tokenize(preludeSrc)
+	preM, preOps, _, _ := parseMacros(pre)
+	for k, v := range preM {
+		macros[k] = v
+	}
+	for k, v := range preOps {
+		ops[k] = v
+	}
+	_, _, body, err := parseMacros(toks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := expandToks(body, macros, ops, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := stringify(out)
+	if strings.Contains(got, "function function") {
+		t.Fatalf("double function: %q", got)
+	}
+	if !strings.Contains(got, "function(ev, k)") && !strings.Contains(got, "function(ev,k)") {
+		t.Fatalf("bad arrow expand: %q", got)
+	}
+}
+
 func compact(s string) string {
 	return strings.Join(strings.Fields(s), "")
 }
