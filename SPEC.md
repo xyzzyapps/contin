@@ -7,22 +7,22 @@ For language implementers, FFI authors, and coding agents. End users should star
 1. **No returns.** A Contin function never produces a Go/C-style return value. The last parameter (by convention `k`) is a closure. Delivering a result means **calling** `k`.
 2. **Every Contin-to-Contin call is a tail call.** The interpreter trampolines thunks so language recursion does not grow the Go stack.
 3. **Activation records are heap closures.** Unused continuations are garbage.
-4. **Syntax is tiny.** Control flow beyond application is a library. Statement `if`/`while`/`for` desugar to that library. Keywords: `function`/`fn`, `var`/`let`/`const`, `return`, `if`, `else`, `while`, `for`, `of`, `await`, `import`, `export`, `true`, `false`, `null`.
+4. **Syntax is tiny.** Control flow beyond application is a library. Statement `if`/`while`/`for` desugar to that library. Keywords (kernel): `function`, `var`, `const`, `return`, `if`, `else`, `while`, `for`, `of`, `import`, `export`, `true`, `false`, `null`.  
+Macros (prelude, expand to kernel CPS): `fn` → `function`; `let`/`await` → `var` / `<-`; `===`/`!==` → `==`/`!=`; `=>` → `function`.
 5. **FFI is continuation-shaped.** A Go builtin takes `args []Value` whose **last** element is usually a continuation. It must eventually `Host.Apply` / `Host.Cont` that continuation (or `halt` / `Fail`).
 
 ## 2. Kernel syntax
 
 ```
 program     := stmt*
-stmt        := fndecl | varstmt | assign | return | ifstmt | whilestmt | forstmt | awaitstmt | import | export | block | exprstmt
-fndecl      := ("function" | "fn") ident "(" idents ")" block
-varstmt     := ("var" | "let" | "const") (ident | "(" idents ")") ("=" | "<-" | "=" "await" | "await") expr [ "else" "(" ident ")" stmt ]
+stmt        := fndecl | varstmt | assign | return | ifstmt | whilestmt | forstmt | import | export | block | exprstmt
+fndecl      := "function" ident "(" idents ")" block
+varstmt     := ("var" | "const") (ident | "(" idents ")") ("=" | "<-") expr [ "else" "(" ident ")" stmt ]
 return      := "return" [ expr ]
 ifstmt      := "if" "(" expr ")" stmt [ "else" stmt ]
 whilestmt   := "while" "(" expr ")" stmt
 forstmt     := "for" "(" ident "of" expr ")" stmt
              | "for" "(" [stmt] expr? ";" [stmt] ")" stmt
-awaitstmt   := "await" expr
 import      := "import" string [ "as" ident ]
              | "import" "{" idents "}" "from" string
              | "import" "*" "as" ident "from" string
@@ -34,9 +34,8 @@ expr        := pipe | or | and | eq | rel | add | mul | unary | postfix | primar
 pipe        := expr "|>" call
 call        := expr "(" expr,* ")"
 primary     := ident | number | string | true | false | null
-             | ("function" | "fn") "(" idents ")" block
-             | arrow | "[" expr,* "]" | "{" (ident ":" expr),* "}" | "(" expr ")"
-arrow       := ident "=>" (expr | block) | "(" idents ")" "=>" (expr | block)
+             | "function" "(" idents ")" block
+             | "[" expr,* "]" | "{" (ident ":" expr),* "}" | "(" expr ")"
 ```
 
 Comments: `//` to end of line, `/* */`.
@@ -113,6 +112,8 @@ macro <name> {
 - `syntax` is an alias of `macro`; `case` of `rule`; `#{ … }` is the same as `{ … }` after `=>`
 - Introduced `let`/`var`/`const`/`fn` names in a template are **hygienic** (renamed so they do not capture or collide with the use site)
 - Procedural: `syntax name = function (ctx, k) { k("contin source…"); };` — compile-time Contin; `ctx` is the argument text; `k` receives replacement source
+
+**Prelude** (`macro/prelude.cont`) is the only implementation of `fn`, `let`, `await`, `===` / `!==`, and `=>`. They expand to kernel CPS (`function`, `var`, `<-`, `==`, library calls). The parser does not accept those forms. `if` / `while` / `for` / `return` / implicit `k` / `<-` rest-splicing are compiler-only.
 
 `macro` is not a runtime form. After expansion, the program is ordinary Contin.
 

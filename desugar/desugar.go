@@ -26,6 +26,7 @@ func stmtCall(e ast.Expr) ast.Stmt {
 }
 
 func Program(p *ast.Program) *ast.Program {
+	gensym = 0
 	return &ast.Program{Body: block(p.Body, nil)}
 }
 

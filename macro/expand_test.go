@@ -41,7 +41,7 @@ def add(a, b) { return a + b; }
 		t.Fatal(err)
 	}
 	got = compact(got)
-	if got != compact("fn add(a, b){return a + b;}") && !strings.HasPrefix(got, "fn add") {
+	if !strings.Contains(got, "add") || !strings.Contains(got, "return") {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -69,6 +69,69 @@ print(a, b, t, halt);
 	}
 	if !strings.Contains(got, "a") || !strings.Contains(got, "b") {
 		t.Fatalf("lost operands: %q", got)
+	}
+}
+
+func TestPreludeLetAwaitAndEq(t *testing.T) {
+	got, err := Expand(`let x = await add(1, 2); let ok = a === b;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := compact(got)
+	if !strings.Contains(c, "varx<-add") && !strings.Contains(c, "var x <-") {
+		if !strings.Contains(got, "<-") {
+			t.Fatalf("await not folded: %q", got)
+		}
+	}
+	if strings.Contains(got, "===") {
+		t.Fatalf("=== not rewritten: %q", got)
+	}
+	if !strings.Contains(got, "==") {
+		t.Fatalf("missing == : %q", got)
+	}
+}
+
+func TestArrowExpand(t *testing.T) {
+	got, err := Expand(`let f = (a, b) => a + b;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "function") || !strings.Contains(got, "return") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestChainedEqEqEq(t *testing.T) {
+	got, err := Expand(`let ok = a === b === c;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got, "===") {
+		t.Fatalf("chained === left: %q", got)
+	}
+	if !strings.Contains(got, "==") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestNestedArrow(t *testing.T) {
+	got, err := Expand(`let f = x => y => x + y;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := strings.Count(got, "function")
+	if n < 2 {
+		t.Fatalf("nested arrows: %q", got)
+	}
+}
+
+func TestAwaitElseNotEaten(t *testing.T) {
+	got, err := Expand(`let x = await divide(10, 0) else (e) { print(e, halt); }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "else") || !strings.Contains(got, "<-") {
+		t.Fatalf("else dropped: %q", got)
 	}
 }
 

@@ -422,6 +422,34 @@ func TestFFILibs(t *testing.T) {
 	}
 }
 
+func TestNestedArrowRun(t *testing.T) {
+	got := run(t, `
+let add = x => y => x + y;
+let add2 = await add(2);
+let n = await add2(3);
+print(n, halt);
+`)
+	if strings.TrimSpace(got) != "5" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestChainedEqRun(t *testing.T) {
+	got := run(t, `
+let a = 1;
+let b = 1;
+let c = 1;
+if (a === b && b === c) {
+    print("yes", halt);
+} else {
+    print("no", halt);
+}
+`)
+	if strings.TrimSpace(got) != "yes" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestDeepRecursion(t *testing.T) {
 	src := `
 function down(n, k) {

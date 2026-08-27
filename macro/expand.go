@@ -3,11 +3,15 @@
 package macro
 
 import (
+	_ "embed"
 	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
+
+//go:embed prelude.cont
+var preludeSrc string
 
 type tok struct {
 	kind string
@@ -26,6 +30,7 @@ type rule struct {
 type macdef struct {
 	rules []rule
 	fnSrc string // Sweet.js syntax m = function(ctx, k) { k("…"); }
+	infix bool
 }
 
 var hygienicN int
@@ -75,15 +80,37 @@ func Expand(src string) (string, error) {
 // ExpandEval is Expand with optional procedural syntax transformers.
 func ExpandEval(src string, eval EvalSyntax) (string, error) {
 	hygienicN = 0
+	macros := map[string]*macdef{}
+	ops := map[string]*macdef{}
+	preToks, err := tokenize(preludeSrc)
+	if err != nil {
+		return "", fmt.Errorf("prelude: %w", err)
+	}
+	preM, preOps, _, err := parseMacros(preToks)
+	if err != nil {
+		return "", fmt.Errorf("prelude: %w", err)
+	}
+	for k, v := range preM {
+		macros[k] = v
+	}
+	for k, v := range preOps {
+		ops[k] = v
+	}
 	toks, err := tokenize(src)
 	if err != nil {
 		return "", err
 	}
-	macros, body, err := parseMacros(toks)
+	userM, userOps, body, err := parseMacros(toks)
 	if err != nil {
 		return "", err
 	}
-	out, err := expandToks(body, macros, eval, 0)
+	for k, v := range userM {
+		macros[k] = v
+	}
+	for k, v := range userOps {
+		ops[k] = v
+	}
+	out, err := expandToks(body, macros, ops, eval, 0)
 	if err != nil {
 		return "", err
 	}
@@ -362,6 +389,15 @@ func stringify(toks []tok) string {
 			!strings.HasPrefix(piece, ",") && !strings.HasPrefix(piece, ";") &&
 			!strings.HasPrefix(piece, ".") && !strings.HasPrefix(piece, "(") &&
 			!strings.HasPrefix(piece, "[")
+		if len(out) > 0 {
+			last, _ := utf8.DecodeLastRuneInString(out)
+			first, _ := utf8.DecodeRuneInString(piece)
+			if unicode.IsLetter(last) || unicode.IsDigit(last) || last == '_' {
+				if unicode.IsLetter(first) || unicode.IsDigit(first) || first == '_' {
+					needSpace = true
+				}
+			}
+		}
 		if needSpace && !strings.HasPrefix(piece, "{") {
 			b.WriteByte(' ')
 		}
@@ -393,7 +429,25 @@ func cloneToks(t []tok) []tok {
 	return out
 }
 
+func exprStop(t tok, depth int, first bool) bool {
+	if depth != 0 || first {
+		return false
+	}
+	switch t.kind {
+	case "COMMA", "SEMI", "RPAREN", "RBRACE", "RBRACK":
+		return true
+	}
+	if t.kind == "IDENT" && t.lit == "else" {
+		return true
+	}
+	return false
+}
+
 func takeExpr(toks []tok, i int) (got []tok, next int, ok bool) {
+	return takeExprStop(toks, i, exprStop)
+}
+
+func takeExprStop(toks []tok, i int, stop func(tok, int, bool) bool) ([]tok, int, bool) {
 	if i >= len(toks) {
 		return nil, i, false
 	}
@@ -402,11 +456,8 @@ func takeExpr(toks []tok, i int) (got []tok, next int, ok bool) {
 	first := true
 	for i < len(toks) {
 		t := toks[i]
-		if depth == 0 && !first {
-			switch t.kind {
-			case "COMMA", "SEMI", "RPAREN", "RBRACE", "RBRACK":
-				return toks[start:i], i, true
-			}
+		if stop(t, depth, first) {
+			return toks[start:i], i, true
 		}
 		switch t.kind {
 		case "LPAREN", "LBRACE", "LBRACK":
@@ -485,6 +536,9 @@ func matchPatAt(pat []tok, pi int, toks []tok, ti int, e env) (env, int, bool) {
 				}
 				repeated = append(repeated, one)
 				ti = next
+				if p.kind == "PVAR" && p.cls == "ident" && ti < len(toks) && toks[ti].kind == "COMMA" {
+					ti++
+				}
 			}
 			if p.kind == "PVAR" {
 				e.reps[p.lit] = repeated
@@ -613,11 +667,34 @@ func subst(template []tok, e env) []tok {
 	return out
 }
 
-func parseMacros(toks []tok) (map[string]*macdef, []tok, error) {
+func parseMacros(toks []tok) (map[string]*macdef, map[string]*macdef, []tok, error) {
 	macros := map[string]*macdef{}
+	ops := map[string]*macdef{}
 	var body []tok
 	i := 0
 	for i < len(toks) {
+		if toks[i].kind == "IDENT" && toks[i].lit == "operator" && i+1 < len(toks) {
+			i++
+			name := toks[i].lit
+			i++
+			if i < len(toks) && toks[i].kind == "IDENT" && (toks[i].lit == "left" || toks[i].lit == "right") {
+				i++
+			}
+			if i >= len(toks) || toks[i].kind != "LBRACE" {
+				return nil, nil, nil, fmt.Errorf("operator %s: expected {", name)
+			}
+			g, next, ok := takeGroup(toks, i)
+			if !ok {
+				return nil, nil, nil, fmt.Errorf("operator %s: unclosed {", name)
+			}
+			rs, err := parseRules(g.inner)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			ops[name] = &macdef{rules: rs, infix: true}
+			i = next
+			continue
+		}
 		if toks[i].kind == "IDENT" && (toks[i].lit == "macro" || toks[i].lit == "syntax") && i+1 < len(toks) && toks[i+1].kind == "IDENT" {
 			name := toks[i+1].lit
 			i += 2
@@ -625,7 +702,7 @@ func parseMacros(toks []tok) (map[string]*macdef, []tok, error) {
 				i++
 				fnToks, next, ok := takeFunctionExpr(toks, i)
 				if !ok {
-					return nil, nil, fmt.Errorf("syntax %s: expected function", name)
+					return nil, nil, nil, fmt.Errorf("syntax %s: expected function", name)
 				}
 				if next < len(toks) && toks[next].kind == "SEMI" {
 					next++
@@ -635,15 +712,15 @@ func parseMacros(toks []tok) (map[string]*macdef, []tok, error) {
 				continue
 			}
 			if i >= len(toks) || toks[i].kind != "LBRACE" {
-				return nil, nil, fmt.Errorf("macro %s: expected {", name)
+				return nil, nil, nil, fmt.Errorf("macro %s: expected {", name)
 			}
 			g, next, ok := takeGroup(toks, i)
 			if !ok {
-				return nil, nil, fmt.Errorf("macro %s: unclosed {", name)
+				return nil, nil, nil, fmt.Errorf("macro %s: unclosed {", name)
 			}
 			rs, err := parseRules(g.inner)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			macros[name] = &macdef{rules: rs}
 			i = next
@@ -652,7 +729,7 @@ func parseMacros(toks []tok) (map[string]*macdef, []tok, error) {
 		body = append(body, toks[i])
 		i++
 	}
-	return macros, body, nil
+	return macros, ops, body, nil
 }
 
 func takeFunctionExpr(toks []tok, i int) ([]tok, int, bool) {
@@ -724,7 +801,7 @@ func parseRules(toks []tok) ([]rule, error) {
 	return rules, nil
 }
 
-func expandToks(toks []tok, macros map[string]*macdef, eval EvalSyntax, depth int) ([]tok, error) {
+func expandToks(toks []tok, macros, ops map[string]*macdef, eval EvalSyntax, depth int) ([]tok, error) {
 	if depth > 32 {
 		return nil, fmt.Errorf("macro expansion too deep")
 	}
@@ -747,7 +824,7 @@ func expandToks(toks []tok, macros map[string]*macdef, eval EvalSyntax, depth in
 					if err != nil {
 						return nil, err
 					}
-					exp, err := expandToks(more, macros, eval, depth+1)
+					exp, err := expandToks(more, macros, ops, eval, depth+1)
 					if err != nil {
 						return nil, err
 					}
@@ -762,7 +839,7 @@ func expandToks(toks []tok, macros map[string]*macdef, eval EvalSyntax, depth in
 						continue
 					}
 					filled := subst(hygienize(r.template), e)
-					exp, err := expandToks(filled, macros, eval, depth+1)
+					exp, err := expandToks(filled, macros, ops, eval, depth+1)
 					if err != nil {
 						return nil, err
 					}
@@ -782,7 +859,7 @@ func expandToks(toks []tok, macros map[string]*macdef, eval EvalSyntax, depth in
 		if t.kind == "LPAREN" || t.kind == "LBRACE" || t.kind == "LBRACK" {
 			g, next, ok := takeGroup(toks, i)
 			if ok {
-				inner, err := expandToks(g.inner, macros, eval, depth)
+				inner, err := expandToks(g.inner, macros, ops, eval, depth)
 				if err != nil {
 					return nil, err
 				}
@@ -796,7 +873,149 @@ func expandToks(toks []tok, macros map[string]*macdef, eval EvalSyntax, depth in
 		out = append(out, t)
 		i++
 	}
+	out = rewriteArrows(out)
+	out = rewriteOps(out, ops)
 	return out, nil
+}
+
+func splitLeft(out []tok) (head, left []tok) {
+	if len(out) == 0 {
+		return nil, nil
+	}
+	depth := 0
+	for i := len(out) - 1; i >= 0; i-- {
+		t := out[i]
+		switch t.kind {
+		case "RPAREN", "RBRACE", "RBRACK":
+			depth++
+		case "LPAREN", "LBRACE", "LBRACK":
+			if depth == 0 {
+				return out[:i+1], out[i+1:]
+			}
+			depth--
+		}
+		if depth != 0 {
+			continue
+		}
+		if t.kind == "COMMA" || t.kind == "SEMI" || t.kind == "COLON" {
+			return out[:i+1], out[i+1:]
+		}
+		if t.kind == "OP" && (t.lit == "=" || t.lit == "<-" || t.lit == "=>" || t.lit == "&&" || t.lit == "||") {
+			return out[:i+1], out[i+1:]
+		}
+		if t.kind == "IDENT" && (t.lit == "return" || t.lit == "var" || t.lit == "let" || t.lit == "const" || t.lit == "if" || t.lit == "while" || t.lit == "for" || t.lit == "fn" || t.lit == "function") {
+			return out[:i+1], out[i+1:]
+		}
+	}
+	return nil, out
+}
+
+func paramsFromLeft(left []tok) []tok {
+	if len(left) == 1 && left[0].kind == "IDENT" {
+		return []tok{{kind: "LPAREN", lit: "("}, left[0], {kind: "RPAREN", lit: ")"}}
+	}
+	return left
+}
+
+func rewriteArrows(toks []tok) []tok {
+	var out []tok
+	i := 0
+	for i < len(toks) {
+		if toks[i].kind == "OP" && toks[i].lit == "=>" {
+			head, left := splitLeft(out)
+			out = head
+			params := paramsFromLeft(left)
+			i++
+			var body []tok
+			if i < len(toks) && toks[i].kind == "LBRACE" {
+				g, next, ok := takeGroup(toks, i)
+				if ok {
+					body = rewriteArrows(g.inner)
+					i = next
+				}
+			} else {
+				expr, next, ok := takeExpr(toks, i)
+				if ok {
+					expr = rewriteArrows(expr)
+					body = append([]tok{{kind: "IDENT", lit: "return"}}, expr...)
+					body = append(body, tok{kind: "SEMI", lit: ";"})
+					i = next
+				}
+			}
+			out = append(out, tok{kind: "IDENT", lit: "function"})
+			out = append(out, params...)
+			out = append(out, tok{kind: "LBRACE", lit: "{"})
+			out = append(out, body...)
+			out = append(out, tok{kind: "RBRACE", lit: "}"})
+			continue
+		}
+		out = append(out, toks[i])
+		i++
+	}
+	return out
+}
+
+func rewriteOps(toks []tok, ops map[string]*macdef) []tok {
+	if len(ops) == 0 {
+		return toks
+	}
+	for hop := 0; hop < 64; hop++ {
+		next, did := rewriteOpsOnce(toks, ops)
+		if !did {
+			return next
+		}
+		toks = next
+	}
+	return toks
+}
+
+func rewriteOpsOnce(toks []tok, ops map[string]*macdef) ([]tok, bool) {
+	var out []tok
+	i := 0
+	did := false
+	for i < len(toks) {
+		if !did && toks[i].kind == "OP" {
+			if def, ok := ops[toks[i].lit]; ok && len(def.rules) > 0 {
+				head, left := splitLeft(out)
+				if len(left) > 0 {
+					e := newEnv()
+					e.bind["left"] = left
+					opLit := toks[i].lit
+					right, rnext, rok := takeExprStop(toks, i+1, func(t tok, depth int, first bool) bool {
+						if exprStop(t, depth, first) {
+							return true
+						}
+						if depth == 0 && !first && t.kind == "OP" {
+							if t.lit == opLit || t.lit == "&&" || t.lit == "||" || ops[t.lit] != nil {
+								return true
+							}
+						}
+						return false
+					})
+					if rok && len(def.rules[0].pattern) == 1 && def.rules[0].pattern[0].kind == "PVAR" {
+						pv := def.rules[0].pattern[0]
+						e.bind[pv.lit] = right
+						out = head
+						out = append(out, subst(def.rules[0].template, e)...)
+						i = rnext
+						did = true
+						continue
+					}
+					ne, next, ok := matchPatAt(def.rules[0].pattern, 0, toks, i+1, e)
+					if ok {
+						out = head
+						out = append(out, subst(def.rules[0].template, ne)...)
+						i = next
+						did = true
+						continue
+					}
+				}
+			}
+		}
+		out = append(out, toks[i])
+		i++
+	}
+	return out, did
 }
 
 func takeCallArgs(toks []tok, i int) ([]tok, int) {

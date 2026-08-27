@@ -87,9 +87,7 @@ type Token struct {
 
 var keywords = map[string]Kind{
 	"function": FUNCTION,
-	"fn":       FUNCTION,
 	"var":      VAR,
-	"let":      LET,
 	"const":    CONST,
 	"return":   RETURN,
 	"if":       IF,
@@ -97,7 +95,6 @@ var keywords = map[string]Kind{
 	"while":    WHILE,
 	"for":      FOR,
 	"of":       OF,
-	"await":    AWAIT,
 	"import":   IMPORT,
 	"export":   EXPORT,
 	"true":     TRUE,

@@ -707,6 +707,13 @@ func (vm *VM) loadModule(spec string) (*Module, error) {
 		delete(vm.modules, abs)
 		return nil, err
 	}
+	if vm.halted && vm.err == nil {
+		vm.Dir = oldDir
+		delete(vm.loading, abs)
+		delete(vm.modules, abs)
+		vm.halted = false
+		return nil, fmt.Errorf("import %s: module called halt", spec)
+	}
 	vm.Dir = oldDir
 	delete(vm.loading, abs)
 	ex := map[string]Value{}

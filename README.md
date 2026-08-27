@@ -115,7 +115,9 @@ python -m http.server -d web 8080
 
 Open `http://localhost:8080`. `continRun(source)` parses in WASM (macros expand inside Contin).
 
-Sweet.js-style **rule macros** are kernel:
+Sweet.js-style **rule macros** are kernel. `fn`, `let`, `await`, `===`/`!==`, and `=>` are **only** macros (`macro/prelude.cont`) and expand to kernel CPS (`function`, `var`, `<-`). `if`/`while`/`for`/`return`/`<-` are **only** in the compiler.
+
+User macros:
 
 ```javascript
 macro unless {

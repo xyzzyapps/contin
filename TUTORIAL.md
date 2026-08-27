@@ -239,7 +239,7 @@ syntax hi = function (ctx, k) {
 hi
 ```
 
-See `examples/57_macros.cont`.
+See `examples/57_macros.cont`. Prelude macros (`fn`, `let`, `await`, `===`, `=>`) expand to kernel CPS only — the parser does not implement them. `if` / `while` / `for` / `return` / `<-` are compiler-only.
 
 ## Modules
 
