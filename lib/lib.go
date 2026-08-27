@@ -16,5 +16,6 @@ func Install(vm *interp.VM) {
 		registerLipgloss(h)
 		registerFiber(h)
 		registerFS(h)
+		registerDOM(h)
 	})
 }

@@ -7,7 +7,7 @@ For language implementers, FFI authors, and coding agents. End users should star
 1. **No returns.** A Contin function never produces a Go/C-style return value. The last parameter (by convention `k`) is a closure. Delivering a result means **calling** `k`.
 2. **Every Contin-to-Contin call is a tail call.** The interpreter trampolines thunks so language recursion does not grow the Go stack.
 3. **Activation records are heap closures.** Unused continuations are garbage.
-4. **Syntax is tiny.** Control flow beyond application is a library. Keywords are only: `function`, `var`, `else`, `true`, `false`, `null`.
+4. **Syntax is tiny.** Control flow beyond application is a library. Keywords are only: `function` (alias `fn`), `var`, `else`, `true`, `false`, `null`.
 5. **FFI is continuation-shaped.** A Go builtin takes `args []Value` whose **last** element is usually a continuation. It must eventually `Host.Apply` / `Host.Cont` that continuation (or `halt` / `Fail`).
 
 ## 2. Kernel syntax
@@ -15,7 +15,7 @@ For language implementers, FFI authors, and coding agents. End users should star
 ```
 program     := stmt*
 stmt        := fndecl | varstmt | assign | block | exprstmt
-fndecl      := "function" ident "(" idents ")" block
+fndecl      := ("function" | "fn") ident "(" idents ")" block
 varstmt     := "var" (ident | "(" idents ")") ("=" | "<-") expr [ "else" "(" ident ")" stmt ]
 assign      := (ident | member | index) "=" expr
 block       := "{" stmt* "}"
@@ -24,7 +24,7 @@ expr        := pipe | or | and | eq | rel | add | mul | unary | postfix | primar
 pipe        := expr "|>" call
 call        := expr "(" expr,* ")"
 primary     := ident | number | string | true | false | null
-             | "function" "(" idents ")" block
+             | ("function" | "fn") "(" idents ")" block
              | "[" expr,* "]" | "{" (ident ":" expr),* "}" | "(" expr ")"
 ```
 
@@ -187,6 +187,26 @@ Cooperative. `spawn` enqueues a fiber; `join` parks until `done`; `yield` switch
 
 Lipgloss: `style`, `style_print`, `join_horizontal`, `join_vertical`.  
 Raylib / miniaudio: see README; CGO required for real devices.
+
+### 7.6 DOM (js/wasm)
+
+Handles are dicts `{_hid: n}` pointing at a JS value.
+
+| Name | Shape |
+|---|---|
+| `dom_by_id(id, k)` | `k(el)` |
+| `dom_create(tag, k)` | `k(el)` |
+| `dom_append(parent, child, k)` | |
+| `dom_set_text(el, text, k)` | |
+| `dom_get_value(el, k)` | `k(string)` |
+| `dom_set_attr(el, name, value, k)` | |
+| `dom_on(el, event, handler, k)` | `handler(ev)` or `handler(ev, done)` |
+| `canvas_get_context(canvas, [type], k)` | `k(ctx)` |
+| `canvas_set(ctx, prop, value, k)` | fillStyle, lineWidth, … |
+| `canvas_fill_rect` / `canvas_clear_rect` | `ctx, x, y, w, h, k` |
+| `canvas_begin_path` / `move_to` / `line_to` / `stroke` / `fill` / `arc` | |
+
+Event objects: `offsetX`, `offsetY`, `button`, `dataColor`, `dataSize`, `id`. Host `Pump` re-enters the trampoline from JS listeners.
 
 ## 8. Errors
 

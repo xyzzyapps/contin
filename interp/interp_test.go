@@ -74,6 +74,13 @@ func TestCallcc(t *testing.T) {
 	}
 }
 
+func TestFnAlias(t *testing.T) {
+	got := runFile(t, "54_fn.cont")
+	if strings.TrimSpace(got) != "5" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestCallccAbort(t *testing.T) {
 	got := runFile(t, "10_callcc.cont")
 	if strings.TrimSpace(got) != "99" {

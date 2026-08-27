@@ -1,0 +1,107 @@
+// Canvas paint — run in the browser via web/index.html (WASM).
+var drawing = false;
+var lastX = 0;
+var lastY = 0;
+var color = "#1a1a1a";
+var width = 4;
+var W = 800;
+var H = 520;
+
+var canvas <- dom_by_id("paint");
+var ctx <- canvas_get_context(canvas, "2d");
+var clearBtn <- dom_by_id("clear");
+var pal <- dom_by_id("palette");
+var sizes <- dom_by_id("sizes");
+
+fn setBrush(k) {
+    canvas_set(ctx, "strokeStyle", color, function(_) {
+        canvas_set(ctx, "lineWidth", width, function(_) {
+            canvas_set(ctx, "lineCap", "round", function(_) {
+                canvas_set(ctx, "lineJoin", "round", k);
+            });
+        });
+    });
+}
+
+fn clearCanvas(k) {
+    canvas_set(ctx, "fillStyle", "#f7f4ee", function(_) {
+        canvas_fill_rect(ctx, 0, 0, W, H, k);
+    });
+}
+
+fn strokeTo(x, y, k) {
+    canvas_begin_path(ctx, function(_) {
+        canvas_move_to(ctx, lastX, lastY, function(_) {
+            canvas_line_to(ctx, x, y, function(_) {
+                canvas_stroke(ctx, function(_) {
+                    lastX = x;
+                    lastY = y;
+                    k(null);
+                });
+            });
+        });
+    });
+}
+
+fn dot(x, y, k) {
+    canvas_begin_path(ctx, function(_) {
+        canvas_arc(ctx, x, y, width / 2, 0, 6.28318530718, function(_) {
+            canvas_set(ctx, "fillStyle", color, function(_) {
+                canvas_fill(ctx, k);
+            });
+        });
+    });
+}
+
+clearCanvas(function(_) {
+    setBrush(function(_) {
+        dom_on(canvas, "mousedown", function(ev, k) {
+            drawing = true;
+            lastX = ev.offsetX;
+            lastY = ev.offsetY;
+            setBrush(function(_) {
+                dot(lastX, lastY, k);
+            });
+        }, function(_) {
+            dom_on(canvas, "mousemove", function(ev, k) {
+                if(drawing, function() {
+                    strokeTo(ev.offsetX, ev.offsetY, k);
+                }, function() {
+                    k(null);
+                });
+            }, function(_) {
+                fn stop(ev, k) {
+                    drawing = false;
+                    k(null);
+                }
+                dom_on(canvas, "mouseup", stop, function(_) {
+                    dom_on(canvas, "mouseleave", stop, function(_) {
+                        dom_on(pal, "click", function(ev, k) {
+                            if(ev.dataColor != "", function() {
+                                color = ev.dataColor;
+                                setBrush(k);
+                            }, function() {
+                                k(null);
+                            });
+                        }, function(_) {
+                            dom_on(sizes, "click", function(ev, k) {
+                                if(ev.dataSize != 0, function() {
+                                    width = ev.dataSize;
+                                    setBrush(k);
+                                }, function() {
+                                    k(null);
+                                });
+                            }, function(_) {
+                                dom_on(clearBtn, "click", function(ev, k) {
+                                    clearCanvas(k);
+                                }, function(_) {
+                                    print("paint ready", function(_) {});
+                                });
+                            });
+                        });
+                    });
+                });
+            });
+        });
+    });
+});

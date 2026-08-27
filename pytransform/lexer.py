@@ -106,6 +106,8 @@ class Lexer:
             while self.i < len(self.src) and (self.src[self.i].isalnum() or self.src[self.i] == "_"):
                 self.i += 1
             lit = self.src[start : self.i]
+            if lit == "fn":
+                return Tok("FUNCTION", lit, pos)
             if lit in KEYWORDS:
                 return Tok(lit.upper(), lit, pos)
             return Tok("IDENT", lit, pos)

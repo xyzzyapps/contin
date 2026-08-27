@@ -43,6 +43,12 @@ func (vm *VM) Run(prog *ast.Program) error {
 		p(h)
 	}
 	t := vm.evalStmts(prog.Body, env)
+	return vm.Pump(t)
+}
+
+// Pump runs the trampoline starting at t, then drains the fiber queue.
+// Used by Run and by host callbacks (DOM events) that re-enter Contin.
+func (vm *VM) Pump(t Thunk) error {
 	for !vm.halted {
 		for t != nil && !vm.halted {
 			t = t()
@@ -381,6 +387,9 @@ func bin(op string, l, r Value) (Value, error) {
 }
 
 func kcall(k Value, v Value, vm *VM) Thunk {
+	if cl, ok := k.(*Closure); ok && len(cl.Params) == 0 {
+		return vm.apply(k, []Value{})
+	}
 	return vm.apply(k, []Value{v})
 }
 

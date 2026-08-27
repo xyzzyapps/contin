@@ -74,6 +74,7 @@ type Token struct {
 
 var keywords = map[string]Kind{
 	"function": FUNCTION,
+	"fn":       FUNCTION,
 	"var":      VAR,
 	"else":     ELSE,
 	"true":     TRUE,

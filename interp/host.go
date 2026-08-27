@@ -18,6 +18,9 @@ func (h *Host) Def(name string, fn func(args []Value) Thunk) {
 func (h *Host) Apply(fn Value, args []Value) Thunk { return h.VM.apply(fn, args) }
 
 func (h *Host) Cont(k Value, v ...Value) Thunk {
+	if cl, ok := k.(*Closure); ok && len(cl.Params) == 0 {
+		return h.VM.apply(k, []Value{})
+	}
 	if len(v) == 0 {
 		return h.VM.apply(k, []Value{})
 	}

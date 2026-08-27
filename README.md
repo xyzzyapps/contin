@@ -71,9 +71,11 @@ if(n > 5, function() { print("big", halt); }, function() { print("small", halt);
 
 ## Run examples
 
-All examples are numbered `01` … `53` in `examples/`.
+All examples are numbered `01` … `55` in `examples/`.
 
-Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`).
+Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` alias (`54`), canvas paint (`55`).
+
+`fn` is an alias of `function`.
 
 ```bash
 go run ./cmd/contin examples/08_recursion.cont
@@ -93,6 +95,17 @@ All extra behavior is Go code registered on the interpreter host.
 | TUI | `style`, `style_print`, `join_horizontal`, `join_vertical` (lipgloss) |
 | Graphics | `ray_init`, `ray_loop`, `ray_text`, … (raylib, CGO) |
 | Audio | `audio_init`, `audio_beep`, `audio_tone`, … (miniaudio, CGO) |
+| DOM / canvas | `dom_by_id`, `dom_on`, `canvas_get_context`, `canvas_*` (GOOS=js WASM) |
+
+## WASM
+
+```powershell
+./web/build.ps1
+# then serve the web/ folder, e.g.
+python -m http.server -d web 8080
+```
+
+Open `http://localhost:8080` for the canvas paint app (`examples/55_paint.cont`). JS calls `continRun(source)`.
 
 ## Docs
 
