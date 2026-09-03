@@ -1,0 +1,45 @@
+// WebSocket echo + a Seaside page that embeds a live client.
+//
+//   go run ./cmd/contin examples/60_websocket.cont
+//   open http://127.0.0.1:8081
+//   or: websocat ws://127.0.0.1:8081/ws
+
+function echo(conn) {
+    function loop() {
+        var msg <- ws_recv(conn);
+        if (msg == null) {
+            ws_close(conn, halt);
+        }
+        ws_send(conn, "echo: " + msg, loop);
+    }
+    loop();
+}
+
+function app(session) {
+    function loop() {
+        web_page(function(p, done) {
+            p.title("Contin WebSocket");
+            p.h1("WebSocket echo");
+            p.p("Type below; the server continuation parked in ws_recv replies.");
+            p.html("<pre id=\"log\"></pre>");
+            p.html("<input id=\"box\" placeholder=\"message\"><button type=\"button\" id=\"go\">Send</button>");
+            p.css("#log{background:#111;color:#9f9;padding:1rem;min-height:8rem;border-radius:8px}");
+            p.html("<script>\n" +
+                "const ws = new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws');\n" +
+                "const log = document.getElementById('log');\n" +
+                "ws.onmessage = (e) => { log.textContent += e.data + '\\n'; };\n" +
+                "document.getElementById('go').onclick = () => {\n" +
+                "  const b = document.getElementById('box');\n" +
+                "  ws.send(b.value); b.value='';\n" +
+                "};\n" +
+                "</script>");
+            p.button("Redraw page", "redraw");
+            done();
+        }, function(_) { loop(); });
+    }
+    loop();
+}
+
+web_ws("/ws", echo, function(_) {
+    web_listen(8081, app, halt);
+});

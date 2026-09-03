@@ -17,6 +17,7 @@ func Install(vm *interp.VM) {
 		registerFiber(h)
 		registerFS(h)
 		registerDOM(h)
+		registerWeb(h)
 		if v, ok := h.Env.Get("print"); ok {
 			h.Env.Set("console", interp.ObjOf(map[string]interp.Value{"log": v}))
 		}

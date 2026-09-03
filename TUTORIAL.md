@@ -208,6 +208,29 @@ JS calls `continRun(source)`. Names:
 
 Do **not** `halt` on a page. Paint: `examples/55_paint.cont`. WASM is built with **TinyGo** (`./web/build.ps1`).
 
+## Continuation web (Seaside)
+
+Native CLI only. `web_page` **captures** the rest of your function; the next click resumes it. Session state is ordinary locals.
+
+```javascript
+function app(session) {
+    var n = 0;
+    function loop() {
+        var act <- web_page(function(p, done) {
+            p.h1("Count: " + n);
+            p.button("+", "inc");
+            done();
+        });
+        if (act == "inc") { n = n + 1; }
+        loop();
+    }
+    loop();
+}
+web_listen(8080, app, halt);
+```
+
+WebSockets: `web_ws("/ws", handler)` then `ws_recv` / `ws_send`. See `examples/59_seaside.cont` and `60_websocket.cont`.
+
 ## Macros (Sweet.js rules)
 
 `macro` / `rule { pattern } => { template }` expand inside Contin (token stream, before parse). Same in the CLI and WASM.

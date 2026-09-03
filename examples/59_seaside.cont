@@ -1,0 +1,41 @@
+// Seaside-style continuation web app.
+// Each click resumes the continuation parked in web_page.
+//
+//   go run ./cmd/contin examples/59_seaside.cont
+//   open http://127.0.0.1:8080
+
+function app(session) {
+    var n = 0;
+    var name = "";
+    function loop() {
+        var act <- web_page(function(p, done) {
+            p.title("Contin counter");
+            p.h1("Seaside-style counter");
+            p.p("Session " + session.id);
+            p.p("Count: " + n);
+            if (name != "") {
+                p.p("Hello, " + name);
+            }
+            p.button("−", "dec");
+            p.button("+", "inc");
+            p.br();
+            p.field("name", name);
+            p.button("Save name", "save");
+            done();
+        });
+        if (act == "inc") {
+            n = n + 1;
+        }
+        if (act == "dec") {
+            n = n - 1;
+        }
+        if (act == "save") {
+            var v <- web_field("name");
+            name = v;
+        }
+        loop();
+    }
+    loop();
+}
+
+web_listen(8080, app, halt);

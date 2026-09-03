@@ -289,6 +289,25 @@ Handles are dicts `{_hid: n}` pointing at a JS value.
 
 Event objects: `offsetX`, `offsetY`, `button`, `dataColor`, `dataSize`, `id`. Host `Pump` re-enters the trampoline from JS listeners.
 
+### 7.7 Continuation web (native CLI)
+
+Seaside-style: `web_listen` owns the OS accept loop (documented trampoline park, like `ray_loop`). Each browser session gets a cookie and a captured `web_page` continuation. A click POSTs `_act`; the matching continuation is resumed with the button value. WASM stubs fail.
+
+| Name | Shape |
+|---|---|
+| `web_listen(port, app, k)` | `app(session)` once per new session; parks forever (k unused until process halt) |
+| `web_page(builder, k)` | `builder(page, done)`; after `done()`, HTML is sent and `k(action)` runs on the next click |
+| `web_html([status,] body, k)` | raw HTML response |
+| `web_text(body, k)` | `text/plain` |
+| `web_redirect(url, k)` | 303 |
+| `web_field(name, k)` | last POST field from the current request |
+| `web_ws(path, handler, k)` | register before listen; `handler(conn)` |
+| `ws_send(conn, data, k)` | text frame |
+| `ws_recv(conn, k)` | parks; `k(null)` on close |
+| `ws_close(conn, k)` | |
+
+Page object: `title`, `css`, `html`, `text`, `h1`, `h2`, `p`, `br`, `button(label, value)`, `callback(label, fn)`, `link(label, value)`, `field(name, value)`. Examples: `59_seaside.cont`, `60_websocket.cont`.
+
 ## 8. Errors
 
 Host `Fail` sets `vm.err` and `halted`. Undefined identifier, call in value position, non-function apply, arity mismatch on **closures** (not builtins) are errors. `halt` inside an imported module is an import error (`module called halt`). Import cycles error.

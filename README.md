@@ -95,7 +95,7 @@ if (n > 5) {
 
 All examples are numbered `01` … `58` in `examples/` (`mod_math.cont` is the import target for `58`).
 
-Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` (`54`), canvas paint (`55`), JS statements (`56`), macros (`57`), modules (`58`).
+Language intro: `01`–`14`. Cookbooks: `15`–`25`. Autodiff / GD / search: `26`–`28`. Then pythagoras through media (`29`–`44`), extra library samples (`45`–`52`), multi-shot `callcc` (`53`), `fn` (`54`), canvas paint (`55`), JS statements (`56`), macros (`57`), modules (`58`), Seaside web (`59`), WebSockets (`60`).
 
 ```bash
 go run ./cmd/contin examples/08_recursion.cont
@@ -116,6 +116,7 @@ All extra behavior is Go code registered on the interpreter host.
 | Graphics | `ray_init`, `ray_loop`, `ray_text`, … (raylib, CGO) |
 | Audio | `audio_init`, `audio_beep`, `audio_tone`, … (miniaudio, CGO) |
 | DOM / canvas | `document.getElementById`, `addEventListener`, `fetch`, `setTimeout`, `requestAnimationFrame`, `canvas_*` (js/WASM). Pages should not `halt`. |
+| Web (Seaside) | `web_listen`, `web_page`, `web_html`, `web_field`, `web_ws`, `ws_send`, `ws_recv` (native CLI). Continuations park per session; clicks resume them. |
 
 ## WASM
 
